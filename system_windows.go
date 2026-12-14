@@ -87,7 +87,8 @@ func systemVolume() (int, bool) {
 type Config struct {
 	IntervalMinutes  int    `json:"interval_minutes"` // heure : fréquence de resynchronisation
 	AutoClock        bool   `json:"auto_clock"`       // remise à l'heure automatique activée
-	VolumeMode       int    `json:"volume_mode"`      // volume : -1 en direct, 0 désactivé, sinon minutes
+	VolumeMode       int    `json:"volume_mode"`      // volume : -1 en direct, sinon minutes
+	VolumeOn         *bool  `json:"volume_on"`        // affichage du volume activé (nil = ancienne config)
 	SyncOnConnect    bool   `json:"sync_on_connect"`
 	Notifications    bool   `json:"notifications"`
 	Language         string `json:"language"`            // "fr" ou "en"
@@ -120,7 +121,11 @@ func loadConfig() Config {
 	if c.IntervalMinutes <= 0 {
 		c.IntervalMinutes = 180
 	}
-	if c.VolumeMode < -1 || c.VolumeMode > maxIntervalMinutes {
+	if c.VolumeOn == nil { // config d'avant la 1.6.1 : « désactivé » était le mode 0
+		on := c.VolumeMode != 0
+		c.VolumeOn = &on
+	}
+	if c.VolumeMode == 0 || c.VolumeMode < -1 || c.VolumeMode > maxIntervalMinutes {
 		c.VolumeMode = -1
 	}
 	if c.IntervalMinutes > maxIntervalMinutes {

@@ -22,7 +22,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const appVersion = "1.6.0"
+const appVersion = "1.6.1"
 const appTitle = "M87 Control"
 
 //go:embed ui.html
@@ -65,6 +65,7 @@ type UIState struct {
 	Volume        int    `json:"volume"`
 	SyncOnConnect bool   `json:"syncOnConnect"`
 	AutoClock     bool   `json:"autoClock"`
+	VolumeOn      bool   `json:"volumeOn"`
 	Autostart     bool   `json:"autostart"`
 	Notifications bool   `json:"notifications"`
 	Syncing       bool   `json:"syncing"`
@@ -393,7 +394,7 @@ func (a *App) bind(wv webview2.WebView) {
 	})
 
 	wv.Bind("setVolumeMode", func(m int) {
-		if m < -1 || m > maxIntervalMinutes {
+		if m == 0 || m < -1 || m > maxIntervalMinutes {
 			return
 		}
 		a.updateConfig(func(c *Config) { c.VolumeMode = m })
@@ -421,6 +422,12 @@ func (a *App) bind(wv webview2.WebView) {
 			a.updateConfig(func(c *Config) { c.Notifications = on })
 		case "autoClock":
 			a.updateConfig(func(c *Config) { c.AutoClock = on })
+			go a.refresh()
+		case "volumeOn":
+			a.updateConfig(func(c *Config) { c.VolumeOn = &on })
+			a.mu.Lock()
+			a.lastVolTry = -1
+			a.mu.Unlock()
 			go a.refresh()
 		}
 		return nil
@@ -612,6 +619,9 @@ func (a *App) volumeLoop() {
 		time.Sleep(500 * time.Millisecond)
 		a.mu.Lock()
 		mode, conn, lastVol, lastTry, last := a.cfg.VolumeMode, a.conn, a.lastVol, a.lastVolTry, a.lastSync
+		if a.cfg.VolumeOn != nil && !*a.cfg.VolumeOn {
+			mode = 0
+		}
 		a.mu.Unlock()
 		if mode == 0 || !conn.CanSend() {
 			pending = -1
@@ -797,6 +807,7 @@ func (a *App) uiState() UIState {
 		Volume:        a.shownVolume(),
 		SyncOnConnect: a.cfg.SyncOnConnect,
 		AutoClock:     a.cfg.AutoClock,
+		VolumeOn:      a.cfg.VolumeOn == nil || *a.cfg.VolumeOn,
 		Notifications: a.cfg.Notifications,
 		Autostart:     autostart,
 		Syncing:       a.syncing,
