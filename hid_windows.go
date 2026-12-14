@@ -26,6 +26,9 @@ var (
 	procHidDFreePreparsedData  = modHid.NewProc("HidD_FreePreparsedData")
 	procHidPGetCaps            = modHid.NewProc("HidP_GetCaps")
 	procHidDGetProductString   = modHid.NewProc("HidD_GetProductString")
+	procHidDSetFeature         = modHid.NewProc("HidD_SetFeature")
+	procHidDGetFeature         = modHid.NewProc("HidD_GetFeature")
+	procHidDSetOutputReport    = modHid.NewProc("HidD_SetOutputReport")
 	procSetupDiGetClassDevs    = modSetup.NewProc("SetupDiGetClassDevsW")
 	procSetupDiEnumInterfaces  = modSetup.NewProc("SetupDiEnumDeviceInterfaces")
 	procSetupDiGetIfaceDetail  = modSetup.NewProc("SetupDiGetDeviceInterfaceDetailW")
@@ -228,13 +231,9 @@ func detect(list []HIDInfo) (Connection, []HIDInfo) {
 // ------------------------------------------------------------------ E/S avec délai d'attente
 //
 // HidD_GetFeature / HidD_SetFeature peuvent rester bloqués indéfiniment si le clavier ne
-// répond pas. Tous les échanges passent donc par des E/S asynchrones avec délai d'attente.
+// répond pas : chaque appel a donc un délai d'attente, et les lectures sont asynchrones.
 
-const (
-	ioctlHidSetFeature = 0x000B0191
-	ioctlHidGetFeature = 0x000B0192
-	ioTimeout          = 1500 * time.Millisecond
-)
+const ioTimeout = 2 * time.Second
 
 // pendingIO garde en vie les tampons d'une opération annulée qui ne s'est pas encore terminée.
 var (
@@ -249,8 +248,9 @@ type asyncOp struct {
 
 // device : handle ouvert en mode asynchrone sur une interface HID.
 type device struct {
-	h  windows.Handle
-	ev windows.Handle
+	path string
+	h    windows.Handle // handle asynchrone : lecture des réponses
+	ev   windows.Handle
 }
 
 func openDevice(path string) (*device, error) {
@@ -266,7 +266,7 @@ func openDevice(path string) (*device, error) {
 		windows.CloseHandle(h)
 		return nil, err
 	}
-	return &device{h: h, ev: ev}, nil
+	return &device{path: path, h: h, ev: ev}, nil
 }
 
 func (d *device) Close() {
@@ -303,30 +303,73 @@ func (d *device) newOp(buf []byte) *asyncOp {
 	return op
 }
 
-func (d *device) setFeature(data []byte) error {
-	op := d.newOp(append([]byte(nil), data...))
-	// Comme HidD_SetFeature : le rapport est passé dans le tampon "sortie" (METHOD_IN_DIRECT).
-	err := windows.DeviceIoControl(d.h, ioctlHidSetFeature, nil, 0, &op.buf[0], uint32(len(op.buf)), nil, &op.ov)
-	_, err = d.finish(op, err, ioTimeout)
-	return err
+// hidSyncCall exécute un appel HidD_* (synchrone, ceux qui ont fait leurs preuves) sur son
+// propre handle, dans une goroutine : au-delà du délai on abandonne l'attente au lieu de bloquer.
+func hidSyncCall(path, what string, fn func(h windows.Handle) (uintptr, error)) error {
+	done := make(chan error, 1)
+	go func() {
+		h, err := openHID(path, windows.GENERIC_READ|windows.GENERIC_WRITE, 0)
+		if err != nil {
+			h, err = openHID(path, windows.GENERIC_WRITE, 0)
+		}
+		if err != nil {
+			done <- fmt.Errorf("open: %w", err)
+			return
+		}
+		defer windows.CloseHandle(h)
+		if r, e := fn(h); r == 0 {
+			done <- fmt.Errorf("%s: %v", what, e)
+			return
+		}
+		done <- nil
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			logf("HID %s refusé sur %s : %v", what, path, err)
+			return errRejected
+		}
+		return nil
+	case <-time.After(ioTimeout):
+		logf("HID %s sans réponse sur %s", what, path)
+		return errNoReply
+	}
 }
 
-func (d *device) getFeature(buf []byte) error {
-	op := d.newOp(make([]byte, len(buf)))
-	op.buf[0] = buf[0]
-	err := windows.DeviceIoControl(d.h, ioctlHidGetFeature, &op.buf[0], uint32(len(op.buf)), &op.buf[0], uint32(len(op.buf)), nil, &op.ov)
-	if _, err = d.finish(op, err, ioTimeout); err != nil {
-		return err
+func (d *device) setFeature(data []byte) error {
+	buf := append([]byte(nil), data...)
+	return hidSyncCall(d.path, "SetFeature", func(h windows.Handle) (uintptr, error) {
+		r, _, e := procHidDSetFeature.Call(uintptr(h), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+		return r, e
+	})
+}
+
+func (d *device) getFeature(out []byte) error {
+	buf := make([]byte, len(out))
+	buf[0] = out[0]
+	err := hidSyncCall(d.path, "GetFeature", func(h windows.Handle) (uintptr, error) {
+		r, _, e := procHidDGetFeature.Call(uintptr(h), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+		return r, e
+	})
+	if err == nil {
+		copy(out, buf)
 	}
-	copy(buf, op.buf)
-	return nil
+	return err
 }
 
 func (d *device) write(data []byte) error {
-	op := d.newOp(append([]byte(nil), data...))
-	err := windows.WriteFile(d.h, op.buf, nil, &op.ov)
-	_, err = d.finish(op, err, ioTimeout)
-	return err
+	buf := append([]byte(nil), data...)
+	return hidSyncCall(d.path, "SetOutputReport", func(h windows.Handle) (uintptr, error) {
+		r, _, e := procHidDSetOutputReport.Call(uintptr(h), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+		if r != 0 {
+			return r, nil
+		}
+		var n uint32
+		if err := windows.WriteFile(h, buf, &n, nil); err == nil && n > 0 {
+			return 1, nil
+		}
+		return 0, e
+	})
 }
 
 func (d *device) read(size int, timeout time.Duration) ([]byte, error) {
