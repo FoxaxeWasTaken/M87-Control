@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>M87 Control</title>
+<style>
+  :root {
+    --bg: #0a0a0b;
+    --panel: #141416;
+    --panel-2: #1b1b1e;
+    --line: #26262a;
+    --line-2: #323238;
+    --text: #f4f4f5;
+    --muted: #9a9aa2;
+    --faint: #6b6b73;
+    --gold: #d4af37;
+    --gold-2: #f1d27a;
+    --gold-dim: rgba(212, 175, 55, .14);
+    --red: #d0142f;
+    --red-2: #ef2b48;
+    --red-dim: rgba(208, 20, 47, .16);
+    --amber: #f0a030;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    -webkit-user-select: none; user-select: none;
+    overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+  /* ---------- en-tête ---------- */
+  header {
+    padding: 18px 22px 0;
+    background:
+      radial-gradient(120% 140% at 0% 0%, rgba(212,175,55,.10), transparent 55%),
+      radial-gradient(90% 120% at 100% 0%, rgba(208,20,47,.12), transparent 60%);
+  }
+  .top { display: flex; align-items: center; gap: 12px; }
+  .logo { width: 40px; height: 40px; flex: none; }
+  .brand h1 { font: 600 17px/1.1 "Segoe UI Variable Display", "Segoe UI", sans-serif; letter-spacing: .2px; }
+  .brand h1 span { color: var(--gold); }
+  .brand { min-width: 0; }
+  .brand p { color: var(--muted); font-size: 12px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pill {
+    margin-left: auto; display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 12px 6px 10px; border-radius: 999px;
+    background: var(--panel); border: 1px solid var(--line-2);
+    font-size: 12px; font-weight: 600; white-space: nowrap;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); box-shadow: 0 0 0 3px rgba(255,255,255,.04); }
+  .pill[data-conn="cable"] .dot, .pill[data-conn="dongle"] .dot { background: var(--gold); box-shadow: 0 0 0 3px var(--gold-dim), 0 0 10px var(--gold); }
+  .pill[data-conn="bluetooth"] .dot { background: #4f8cff; box-shadow: 0 0 0 3px rgba(79,140,255,.18); }
+  .pill[data-conn="none"] .dot { background: var(--red); box-shadow: 0 0 0 3px var(--red-dim); }
+
+  .lang { display: inline-flex; margin-left: 8px; padding: 3px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line-2); }
+  .lang button { padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: .5px; }
+  .lang button.on { background: var(--gold); color: #111; }
+  .pill[data-conn="dongleOff"] .dot { background: var(--amber); box-shadow: 0 0 0 3px rgba(240,160,48,.18); }
+  .last .vol b { color: var(--gold); }
+  .actions .btn-ghost.hidden { display: none; }
+  nav { display: flex; gap: 4px; margin-top: 16px; position: relative; }
+  nav button {
+    padding: 10px 14px 12px; color: var(--muted); font-weight: 600; font-size: 13px;
+    position: relative; transition: color .15s;
+  }
+  nav button:hover { color: var(--text); }
+  nav button.active { color: var(--text); }
+  nav button.active::after {
+    content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 2px;
+    border-radius: 2px; background: linear-gradient(90deg, var(--red), var(--gold));
+  }
+  .rule { height: 1px; background: var(--line); }
+
+  /* ---------- contenu ---------- */
+  main { flex: 1; overflow-y: auto; padding: 18px 22px 22px; }
+  main::-webkit-scrollbar { width: 10px; }
+  main::-webkit-scrollbar-thumb { background: #2a2a2f; border-radius: 10px; border: 3px solid var(--bg); }
+  .tab { display: none; animation: fade .18s ease; }
+  .tab.active { display: block; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 16px 18px; margin-bottom: 14px;
+  }
+  .card h2 {
+    font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase;
+    color: var(--gold); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;
+  }
+  .card h2::before { content: ""; width: 3px; height: 12px; border-radius: 2px; background: var(--red); }
+  .hint { color: var(--muted); font-size: 12px; }
+
+  /* horloge */
+  .hero { display: flex; align-items: center; gap: 18px; }
+  .clock { flex: 1; }
+  .time {
+    font: 300 44px/1 "Segoe UI Variable Display", "Segoe UI", sans-serif;
+    font-variant-numeric: tabular-nums; letter-spacing: 1px;
+  }
+  .time .sec { color: var(--gold); font-size: 26px; margin-left: 2px; }
+  .date { color: var(--muted); margin-top: 6px; }
+  .last { margin-top: 12px; font-size: 12px; color: var(--muted); display: grid; gap: 3px; }
+  .last div { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .last b { color: var(--text); font-weight: 600; }
+  .last .ok { color: var(--gold); }
+  .last .ko { color: var(--red-2); }
+
+  /* boutons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    height: 38px; padding: 0 18px; border-radius: 10px; font-weight: 600;
+    transition: transform .08s, background .15s, border-color .15s, opacity .15s;
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary { background: linear-gradient(180deg, var(--red-2), var(--red)); color: #fff; box-shadow: 0 6px 18px -8px var(--red); }
+  .btn-primary:hover { background: linear-gradient(180deg, #ff3b57, #dc1834); }
+  .btn-ghost { border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); }
+  .btn-ghost:hover { border-color: var(--gold); }
+  .btn[disabled] { opacity: .45; pointer-events: none; }
+  .btn svg { width: 16px; height: 16px; }
+  .spin { animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .actions {
+    display: flex; gap: 10px; justify-content: flex-end;
+    position: sticky; bottom: -22px; z-index: 2;
+    margin: 0 -22px -22px; padding: 14px 22px 18px;
+    background: linear-gradient(180deg, rgba(10,10,11,0), var(--bg) 40%);
+  }
+
+  /* puces de choix */
+  .chips { display: grid; gap: 8px; }
+  .chips.c3 { grid-template-columns: repeat(3, 1fr); }
+  .chips.c4 { grid-template-columns: repeat(4, 1fr); }
+  .chips.c5 { grid-template-columns: repeat(5, 1fr); }
+  .chip {
+    height: 34px; padding: 0 10px; border-radius: 9px; font-size: 12.5px; font-weight: 500;
+    background: var(--panel-2); border: 1px solid var(--line); color: #d6d6da;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    transition: border-color .12s, background .12s, color .12s;
+  }
+  .chip:hover { border-color: var(--line-2); color: var(--text); }
+  .chip.on { background: var(--gold-dim); border-color: var(--gold); color: var(--gold-2); font-weight: 600; }
+
+  /* interrupteurs */
+  .row { display: flex; align-items: center; gap: 14px; padding: 10px 0; }
+  .row + .row { border-top: 1px solid var(--line); }
+  .row .txt { flex: 1; }
+  .row .txt b { display: block; font-weight: 600; }
+  .row .txt span { color: var(--muted); font-size: 12px; }
+  .switch { position: relative; width: 40px; height: 22px; flex: none; }
+  .switch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0; }
+  .switch i {
+    position: absolute; inset: 0; border-radius: 22px; background: #2c2c31; border: 1px solid var(--line-2);
+    transition: background .15s, border-color .15s; pointer-events: none;
+  }
+  .switch i::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+    background: #cfcfd4; transition: transform .15s, background .15s;
+  }
+  .switch input:checked + i { background: var(--red); border-color: var(--red); }
+  .switch input:checked + i::after { transform: translateX(18px); background: #fff; }
+
+  /* curseurs */
+  .slider { margin: 4px 0 14px; }
+  .slider .lbl { display: flex; justify-content: space-between; margin-bottom: 8px; }
+  .slider .lbl b { font-weight: 600; }
+  .slider .lbl span { color: var(--gold); font-weight: 600; font-variant-numeric: tabular-nums; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; background: transparent; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track {
+    height: 6px; border-radius: 6px;
+    background: linear-gradient(90deg, var(--red) 0, var(--gold) var(--p, 50%), #2a2a2f var(--p, 50%));
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%;
+    background: #fff; border: 3px solid var(--gold); box-shadow: 0 2px 8px rgba(0,0,0,.5);
+  }
+  .ticks { display: flex; justify-content: space-between; color: var(--faint); font-size: 11px; margin-top: 2px; padding: 0 3px; }
+
+  /* couleurs */
+  .swatches { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .sw {
+    width: 32px; height: 32px; border-radius: 50%; position: relative;
+    border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--line-2);
+    transition: transform .1s, box-shadow .12s;
+  }
+  .sw:hover { transform: scale(1.08); }
+  .sw.on { box-shadow: 0 0 0 2px var(--gold); }
+  .sw.rainbow { background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
+  .sw.custom { background: var(--custom, #444); overflow: hidden; }
+  .sw.custom::after { content: "+"; position: absolute; inset: 0; display: grid; place-items: center; font-weight: 700; color: #fff; text-shadow: 0 1px 3px #000; }
+  .sw.custom input { position: absolute; inset: -8px; width: 50px; height: 50px; opacity: 0; cursor: pointer; }
+  .sep { width: 1px; height: 24px; background: var(--line-2); margin: 0 2px; }
+
+  /* bandeaux */
+  .notice {
+    display: flex; gap: 10px; align-items: flex-start; padding: 11px 14px; border-radius: 10px; margin-bottom: 14px;
+    background: var(--panel-2); border: 1px solid var(--line-2); font-size: 12.5px; color: #d6d6da;
+  }
+  .notice svg { width: 16px; height: 16px; flex: none; margin-top: 1px; }
+  .notice.warn { border-color: rgba(240,160,48,.4); background: rgba(240,160,48,.07); }
+  .notice.warn svg { color: var(--amber); }
+  .notice.err { border-color: rgba(208,20,47,.45); background: var(--red-dim); }
+  .notice.err svg { color: var(--red-2); }
+  .notice.info svg { color: var(--gold); }
+  .hidden { display: none !important; }
+  .locked { opacity: .4; pointer-events: none; filter: saturate(.5); }
+
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .seg .chip { height: auto; padding: 10px 12px; text-align: left; white-space: normal; }
+  .seg .chip b { display: block; font-size: 13px; }
+  .seg .chip span { display: block; color: var(--muted); font-size: 11.5px; font-weight: 400; margin-top: 2px; }
+  .seg .chip.on span { color: #cdb56a; }
+
+  footer { padding: 10px 22px; border-top: 1px solid var(--line); color: var(--faint); font-size: 11.5px; display: flex; justify-content: space-between; }
+  footer a { color: var(--muted); cursor: pointer; text-decoration: none; }
+  footer a:hover { color: var(--gold); }
+
+  /* toast */
+  .toast {
+    position: fixed; left: 50%; bottom: 52px; transform: translate(-50%, 20px); opacity: 0;
+    padding: 10px 16px; border-radius: 10px; background: #1f1f23; border: 1px solid var(--line-2);
+    box-shadow: 0 10px 30px rgba(0,0,0,.5); font-weight: 600; font-size: 12.5px;
+    display: flex; align-items: center; gap: 8px; transition: opacity .2s, transform .2s; pointer-events: none;
+    max-width: 88%;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .toast::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); flex: none; }
+  .toast.err::before { background: var(--red-2); }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+      <defs>
+        <linearGradient id="cap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2a2e"/><stop offset="1" stop-color="#0c0c0e"/></linearGradient>
+        <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f1d27a"/><stop offset="1" stop-color="#a8841f"/></linearGradient>
+      </defs>
+      <rect x="3" y="3" width="58" height="58" rx="14" fill="url(#rim)"/>
+      <rect x="6" y="6" width="52" height="52" rx="11.5" fill="url(#cap)"/>
+      <g stroke-linecap="round" stroke-width="4">
+        <line x1="16" y1="22" x2="48" y2="22" stroke="#3a3a40"/><line x1="16" y1="32" x2="48" y2="32" stroke="#3a3a40"/><line x1="16" y1="42" x2="48" y2="42" stroke="#3a3a40"/>
+        <line x1="16" y1="22" x2="38" y2="22" stroke="#fff"/><line x1="16" y1="32" x2="25" y2="32" stroke="#fff"/><line x1="16" y1="42" x2="32" y2="42" stroke="#fff"/>
+      </g>
+      <circle cx="38" cy="22" r="5" fill="#d4af37"/><circle cx="25" cy="32" r="5" fill="#d0142f"/><circle cx="32" cy="42" r="5" fill="#d4af37"/>
+    </svg>
+    <div class="brand">
+      <h1>M87 <span>Control</span></h1>
+      <p data-i18n="tagline"></p>
+    </div>
+    <div class="pill" id="pill" data-conn="none"><span class="dot"></span><span id="connLabel">…</span></div>
+    <div class="lang" id="lang"><button data-v="fr">FR</button><button data-v="en">EN</button></div>
+  </div>
+  <nav>
+    <button class="active" data-tab="clock" data-i18n="tab.clock"></button>
+    <button data-tab="light" data-i18n="tab.light"></button>
+    <button data-tab="keyboard" data-i18n="tab.keyboard"></button>
+  </nav>
+</header>
+<div class="rule"></div>
+
+<main>
+  <!-- ================= HORLOGE ================= -->
+  <section class="tab active" id="tab-clock">
+    <div class="notice warn hidden" id="clockNotice">
+      <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.5 15 14H1L8 1.5Zm-.75 4.5v4h1.5V6h-1.5Zm0 5.25v1.5h1.5v-1.5h-1.5Z"/></svg>
+      <div id="clockNoticeText"></div>
+    </div>
+
+    <div class="card">
+      <div class="hero">
+        <div class="clock">
+          <div class="time" id="time">--:--<span class="sec">:--</span></div>
+          <div class="date" id="date"></div>
+          <div class="last" id="last"></div>
+        </div>
+        <button class="btn btn-primary" id="syncBtn">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M13.5 8a5.5 5.5 0 0 1-9.6 3.7M2.5 8a5.5 5.5 0 0 1 9.6-3.7"/><path d="M12.5 1.5v3h-3M3.5 14.5v-3h3"/></svg>
+          <span id="syncLabel"></span>
+        </button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 data-i18n="clock.auto"></h2>
+      <div class="chips c5" id="intervals"></div>
+      <div class="row" style="margin-top:6px">
+        <div class="txt"><b data-i18n="clock.onConnect"></b><span data-i18n="clock.onConnectHint"></span></div>
+        <label class="switch"><input type="checkbox" id="optConnect"><i></i></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 data-i18n="vol.title"></h2>
+      <div class="chips c5" id="volModes"></div>
+      <p class="hint" style="margin-top:10px" data-i18n="vol.hint"></p>
+    </div>
+
+    <div class="card">
+      <h2 data-i18n="app.title"></h2>
+      <div class="row">
+        <div class="txt"><b data-i18n="app.autostart"></b><span data-i18n="app.autostartHint"></span></div>
+        <label class="switch"><input type="checkbox" id="optAutostart"><i></i></label>
+      </div>
+      <div class="row">
+        <div class="txt"><b data-i18n="app.notif"></b><span data-i18n="app.notifHint"></span></div>
+        <label class="switch"><input type="checkbox" id="optNotif"><i></i></label>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ÉCLAIRAGE ================= -->
+  <section class="tab" id="tab-light">
+    <div class="notice hidden" id="lightNotice">
+      <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1Zm-.75 6v5h1.5V7h-1.5Zm0-3v1.5h1.5V4h-1.5Z"/></svg>
+      <div class="ntext"></div>
+    </div>
+    <div id="lightBody">
+      <div class="card">
+        <h2 data-i18n="light.effect"></h2>
+        <div class="chips c4" id="effects"></div>
+      </div>
+      <div class="card">
+        <h2 data-i18n="light.color"></h2>
+        <div class="swatches" id="swatches"></div>
+        <p class="hint" id="colorHint" style="margin-top:10px"></p>
+      </div>
+      <div class="card">
+        <h2 data-i18n="light.intensity"></h2>
+        <div class="slider">
+          <div class="lbl"><b data-i18n="light.brightness"></b><span id="brightVal"></span></div>
+          <input type="range" id="bright" min="1" max="5" step="1">
+          <div class="ticks"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>
+        </div>
+        <div class="slider" style="margin-bottom:2px">
+          <div class="lbl"><b data-i18n="light.speed"></b><span id="speedVal"></span></div>
+          <input type="range" id="speed" min="0" max="4" step="1">
+          <div class="ticks"><span data-i18n="light.slow"></span><span></span><span></span><span></span><span data-i18n="light.fast"></span></div>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn btn-ghost discard hidden" data-i18n="btn.discard"></button>
+        <button class="btn btn-primary apply" data-i18n="btn.apply"></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= CLAVIER ================= -->
+  <section class="tab" id="tab-keyboard">
+    <div class="notice hidden" id="kbNotice">
+      <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1Zm-.75 6v5h1.5V7h-1.5Zm0-3v1.5h1.5V4h-1.5Z"/></svg>
+      <div class="ntext"></div>
+    </div>
+    <div id="kbBody">
+      <div class="card">
+        <h2 data-i18n="kb.debounce"></h2>
+        <div class="seg" id="debounce">
+          <button class="chip" data-v="1"><b data-i18n="kb.game"></b><span data-i18n="kb.gameHint"></span></button>
+          <button class="chip" data-v="4"><b data-i18n="kb.office"></b><span data-i18n="kb.officeHint"></span></button>
+        </div>
+      </div>
+      <div class="card">
+        <h2 data-i18n="kb.sleep"></h2>
+        <div class="chips c5" id="sleep"></div>
+        <p class="hint" style="margin-top:10px" data-i18n="kb.sleepHint"></p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 data-i18n="help.title"></h2>
+      <div class="row">
+        <div class="txt"><b data-i18n="help.diag"></b><span data-i18n="help.diagHint"></span></div>
+        <button class="btn btn-ghost" id="diagBtn" data-i18n="help.copy"></button>
+      </div>
+    </div>
+    <div class="actions kb-actions">
+      <button class="btn btn-ghost discard hidden" data-i18n="btn.discard"></button>
+      <button class="btn btn-primary apply" data-i18n="btn.apply"></button>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span data-i18n="footer"></span>
+  <span id="version"></span>
+</footer>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const call = (name, ...args) => (typeof window[name] === "function" ? window[name](...args) : Promise.resolve(null));
+
+/* ---------- textes ---------- */
+const I18N = {
+  fr: {
+    tagline: "Horloge, volume, éclairage et réglages",
+    "tab.clock": "Horloge", "tab.light": "Éclairage", "tab.keyboard": "Clavier",
+    sync: "Synchroniser", syncing: "Envoi…",
+    lastSync: "Dernière synchro", never: "jamais", volume: "Volume affiché",
+    "clock.auto": "Remise à l'heure automatique",
+    "clock.onConnect": "Au branchement du clavier",
+    "clock.onConnectHint": "Remet l'heure dès que le clavier est branché ou rallumé",
+    "vol.title": "Volume sur l'écran du clavier",
+    "vol.hint": "L'heure et le volume partent dans le même message : chaque mise à jour du volume remet aussi l'heure à jour.",
+    "vol.live": "En direct", "vol.off": "Désactivé",
+    "app.title": "Application",
+    "app.autostart": "Lancer au démarrage de Windows", "app.autostartHint": "Démarre discrètement près de l'horloge Windows",
+    "app.notif": "Me prévenir en cas d'échec", "app.notifHint": "Notification Windows si une remise à l'heure automatique échoue",
+    "light.effect": "Effet", "light.color": "Couleur", "light.intensity": "Intensité",
+    "light.brightness": "Luminosité", "light.speed": "Vitesse de l'effet", "light.slow": "Lent", "light.fast": "Rapide",
+    speeds: ["Très lent", "Lent", "Moyen", "Rapide", "Très rapide"],
+    effects: ["Éteint","Fixe","Respiration","Arc-en-ciel","Flash","Gouttes","Roue","Ondulation","Étoiles","Traînée","Serpent","Flux néon","Réactif","Onde","Balayage","Moulin","Cascade","Éclosion"],
+    colors: ["Rouge","Vert","Bleu","Jaune","Rose","Cyan","Blanc"],
+    rainbow: "Multicolore", custom: "Couleur personnalisée",
+    colorRainbow: "Multicolore : l'effet utilise toutes les couleurs.",
+    colorCustom: "Couleur personnalisée {c}.", colorPreset: "Couleur : {c}.",
+    "kb.debounce": "Réactivité des touches",
+    "kb.game": "Jeu · 1 ms", "kb.gameHint": "Réponse la plus rapide",
+    "kb.office": "Bureau · 4 ms", "kb.officeHint": "Filtre les doubles frappes",
+    "kb.sleep": "Mise en veille sans fil", "kb.sleepHint": "En dongle et en Bluetooth, le clavier s'endort après ce délai pour économiser la batterie.",
+    never2: "Jamais",
+    "help.title": "Assistance", "help.diag": "Diagnostic", "help.diagHint": "Copie les infos techniques du clavier pour signaler un problème", "help.copy": "Copier",
+    "btn.apply": "Appliquer", "btn.discard": "Annuler les modifications", sending: "Envoi…",
+    footer: "Fermer cette fenêtre laisse l'appli tourner près de l'horloge Windows.",
+    "n.none": "Clavier non détecté. Branche-le avec le câble USB (ou le dongle 2.4 GHz).",
+    "n.dongleOff": "Le dongle est branché mais le clavier est éteint ou en veille. Allume-le ou appuie sur une touche.",
+    "n.bt": "Bluetooth : fonctionnement à l'essai. Si rien ne change sur le clavier, branche le câble USB.",
+    "n.connect": "Branche ou allume le clavier pour modifier ses réglages.",
+    "n.reading": "Lecture des réglages du clavier…",
+    "n.readFail": "Réglages actuels illisibles ({e}). Les valeurs par défaut sont affichées ; tu peux quand même en appliquer de nouveaux.",
+    "t.applied": "Réglages envoyés au clavier", "t.timeout": "Le clavier n'a pas répondu à temps",
+    min: "min", h: "h", colon: " : ",
+  },
+  en: {
+    tagline: "Clock, volume, lighting and settings",
+    "tab.clock": "Clock", "tab.light": "Lighting", "tab.keyboard": "Keyboard",
+    sync: "Sync now", syncing: "Sending…",
+    lastSync: "Last sync", never: "never", volume: "Volume shown",
+    "clock.auto": "Automatic clock sync",
+    "clock.onConnect": "When the keyboard connects",
+    "clock.onConnectHint": "Sets the clock as soon as the keyboard is plugged in or turned on",
+    "vol.title": "Volume on the keyboard screen",
+    "vol.hint": "Clock and volume travel in the same message: every volume update also refreshes the clock.",
+    "vol.live": "Live", "vol.off": "Off",
+    "app.title": "App",
+    "app.autostart": "Start with Windows", "app.autostartHint": "Starts quietly next to the Windows clock",
+    "app.notif": "Notify me on failure", "app.notifHint": "Windows notification if an automatic clock sync fails",
+    "light.effect": "Effect", "light.color": "Color", "light.intensity": "Intensity",
+    "light.brightness": "Brightness", "light.speed": "Effect speed", "light.slow": "Slow", "light.fast": "Fast",
+    speeds: ["Very slow", "Slow", "Medium", "Fast", "Very fast"],
+    effects: ["Off","Static","Breathing","Rainbow","Flash","Raindrops","Wheel","Ripple","Stars","Trail","Snake","Neon stream","Reactive","Sine wave","Sweep","Windmill","Cascade","Bloom"],
+    colors: ["Red","Green","Blue","Yellow","Pink","Cyan","White"],
+    rainbow: "Multicolor", custom: "Custom color",
+    colorRainbow: "Multicolor: the effect uses every color.",
+    colorCustom: "Custom color {c}.", colorPreset: "Color: {c}.",
+    "kb.debounce": "Key responsiveness",
+    "kb.game": "Gaming · 1 ms", "kb.gameHint": "Fastest response",
+    "kb.office": "Office · 4 ms", "kb.officeHint": "Filters double presses",
+    "kb.sleep": "Wireless sleep", "kb.sleepHint": "On the dongle and Bluetooth, the keyboard sleeps after this delay to save battery.",
+    never2: "Never",
+    "help.title": "Support", "help.diag": "Diagnostics", "help.diagHint": "Copies the keyboard's technical info to report a problem", "help.copy": "Copy",
+    "btn.apply": "Apply", "btn.discard": "Discard changes", sending: "Sending…",
+    footer: "Closing this window keeps the app running next to the Windows clock.",
+    "n.none": "Keyboard not detected. Connect it with the USB cable (or the 2.4 GHz dongle).",
+    "n.dongleOff": "The dongle is plugged in but the keyboard is off or asleep. Turn it on or press a key.",
+    "n.bt": "Bluetooth: experimental. If nothing changes on the keyboard, plug in the USB cable.",
+    "n.connect": "Connect or turn on the keyboard to change its settings.",
+    "n.reading": "Reading the keyboard's settings…",
+    "n.readFail": "Couldn't read the current settings ({e}). Defaults are shown; you can still apply new ones.",
+    "t.applied": "Settings sent to the keyboard", "t.timeout": "The keyboard didn't answer in time",
+    min: "min", h: "h", colon: ": ",
+  },
+};
+let L = "fr";
+const t = (k, v) => { let s = (I18N[L][k] ?? I18N.fr[k] ?? k); if (v) for (const [a, b] of Object.entries(v)) s = s.replace("{" + a + "}", b); return s; };
+
+const INTERVALS = [1, 5, 15, 30, 60, 180, 360, 720, 1440];
+const VOLMODES = [-1, 1, 5, 15, 0];
+const SLEEPS = [10, 20, 40, 60, 0];
+const COLORS = ["#ff0000", "#00ff00", "#0000ff", "#ffff00", "#ff3282", "#00ffff", "#ffffff"];
+
+let state = {};
+let kb = null, kbSaved = null; // réglages affichés / derniers réglages lus ou envoyés
+let kbLoading = false, applyTimer = null;
+
+const dur = m => m < 60 ? `${m} ${t("min")}` : `${m / 60} ${t("h")}`;
+
+/* ---------- construction (refaite à chaque changement de langue) ---------- */
+function build() {
+  document.documentElement.lang = L;
+  $$("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
+  $$("#lang button").forEach(b => b.classList.toggle("on", b.dataset.v === L));
+
+  $("#intervals").innerHTML = INTERVALS.map(v => `<button class="chip" data-v="${v}">${dur(v)}</button>`).join("");
+  $("#volModes").innerHTML = VOLMODES.map(v => `<button class="chip" data-v="${v}">${v === -1 ? t("vol.live") : v === 0 ? t("vol.off") : dur(v)}</button>`).join("");
+  $("#effects").innerHTML = t("effects").map((l, i) => `<button class="chip" data-v="${i}" title="${l}">${l}</button>`).join("");
+  $("#sleep").innerHTML = SLEEPS.map(v => `<button class="chip" data-v="${v}">${v === 0 ? t("never2") : dur(v)}</button>`).join("");
+  $("#swatches").innerHTML =
+    COLORS.map((c, i) => `<button class="sw" data-v="${i}" title="${t("colors")[i]}" style="background:${c}"></button>`).join("") +
+    `<span class="sep"></span><button class="sw rainbow" data-v="7" title="${t("rainbow")}"></button>` +
+    `<label class="sw custom" data-v="8" title="${t("custom")}"><input type="color" id="customColor" value="#d4af37"></label>`;
+
+  $$("#intervals .chip").forEach(b => b.onclick = () => { setOn("#intervals", b.dataset.v); call("setIntervalMinutes", +b.dataset.v); });
+  $$("#volModes .chip").forEach(b => b.onclick = () => { setOn("#volModes", b.dataset.v); call("setVolumeMode", +b.dataset.v); });
+  $$("#effects .chip").forEach(b => b.onclick = () => edit({ effect: +b.dataset.v }));
+  $$("#swatches .sw:not(.custom)").forEach(b => b.onclick = () => edit({ color: +b.dataset.v }));
+  $("#customColor").oninput = e => edit({ color: 8, custom: e.target.value });
+  $("#customColor").onclick = () => edit({ color: 8, custom: $("#customColor").value });
+  $$("#sleep .chip").forEach(b => b.onclick = () => edit({ sleep: +b.dataset.v }));
+
+  if (state.conn) app.state(state);
+  renderKb();
+}
+
+/* ---------- événements fixes ---------- */
+$$("nav button").forEach(b => b.onclick = () => {
+  $$("nav button").forEach(x => x.classList.toggle("active", x === b));
+  $$(".tab").forEach(x => x.classList.toggle("active", x.id === "tab-" + b.dataset.tab));
+  if (b.dataset.tab !== "clock" && !kb && canTalk()) loadKeyboard();
+});
+$$("#lang button").forEach(b => b.onclick = () => { if (b.dataset.v !== L) { L = b.dataset.v; build(); call("setLanguage", L); } });
+[["#optConnect", "syncOnConnect"], ["#optAutostart", "autostart"], ["#optNotif", "notifications"]].forEach(([sel, key]) => {
+  $(sel).onchange = e => call("setOption", key, e.target.checked).catch(err => { e.target.checked = !e.target.checked; toast(String(err), true); });
+});
+$("#syncBtn").onclick = () => { setSyncing(true); call("syncNow"); };
+$("#diagBtn").onclick = () => call("copyDiagnostic");
+$("#bright").oninput = e => edit({ brightness: +e.target.value });
+$("#speed").oninput = e => edit({ speed: +e.target.value });
+$$("#debounce .chip").forEach(b => b.onclick = () => edit({ debounce: +b.dataset.v }));
+$$(".discard").forEach(b => b.onclick = () => { kb = { ...kbSaved }; renderKb(); });
+$$(".apply").forEach(b => b.onclick = applyKeyboard);
+
+/* ---------- horloge en direct ---------- */
+function tick() {
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  $("#time").innerHTML = `${p(d.getHours())}:${p(d.getMinutes())}<span class="sec">:${p(d.getSeconds())}</span>`;
+  const ds = d.toLocaleDateString(L === "en" ? "en-GB" : "fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  $("#date").textContent = ds.charAt(0).toUpperCase() + ds.slice(1);
+}
+tick(); setInterval(tick, 250);
+
+function setOn(container, v) { $$(container + " > *").forEach(x => x.classList.toggle("on", String(x.dataset.v) === String(v))); }
+function setRange(el, v) { el.value = v; el.style.setProperty("--p", (v - el.min) / (el.max - el.min) * 100 + "%"); }
+function canTalk() { return ["cable", "dongle", "bluetooth"].includes(state.conn); }
+function edit(change) { if (!kb) return; Object.assign(kb, change); renderKb(); }
+function dirty() { return kb && kbSaved && JSON.stringify(pick(kb)) !== JSON.stringify(pick(kbSaved)); }
+function pick(k) { return { effect: k.effect, brightness: k.brightness, speed: k.speed, color: k.color, custom: k.color === 8 ? (k.custom || "") : "", debounce: k.debounce, sleep: k.sleep }; }
+
+/* ---------- appels venant de Go ---------- */
+window.app = {
+  state(s) {
+    const prevConn = state.conn;
+    state = s;
+    if (s.language && s.language !== L) { L = s.language; build(); return; }
+    $("#pill").dataset.conn = s.conn;
+    $("#connLabel").textContent = s.connLabel;
+    $("#version").textContent = "v" + s.version;
+    setOn("#intervals", s.interval);
+    setOn("#volModes", s.volumeMode);
+    $("#optConnect").checked = s.syncOnConnect;
+    $("#optAutostart").checked = s.autostart;
+    $("#optNotif").checked = s.notifications;
+    setSyncing(s.syncing);
+
+    const dot = s.lastSync ? `<span class="${s.lastError ? "ko" : "ok"}">●</span>` : "";
+    const vol = s.volume >= 0 && s.volumeMode !== 0 ? `<div class="vol">${t("volume")}${t("colon")}<b>${s.volume} %</b></div>` : "";
+    $("#last").innerHTML = `<div>${dot}${t("lastSync")}${t("colon")}<b>${s.lastSync || t("never")}</b></div>${vol}`;
+
+    let notice = "", cls = "warn";
+    if (s.conn === "none") { notice = t("n.none"); cls = "err"; }
+    else if (s.conn === "dongleOff") notice = t("n.dongleOff");
+    else if (s.lastError) { notice = s.lastError; cls = "err"; }
+    else if (s.conn === "bluetooth" && !s.btWorks) notice = t("n.bt");
+    $("#clockNotice").className = "notice " + cls + (notice ? "" : " hidden");
+    $("#clockNoticeText").textContent = notice;
+
+    if (prevConn !== s.conn) {
+      if (!canTalk()) { kb = null; kbSaved = null; }
+      else if (!kb && !$("#tab-clock").classList.contains("active")) loadKeyboard();
+    }
+    renderKb();
+  },
+  keyboard(res) {
+    kbLoading = false;
+    if (res.ok) { kb = { ...res.data, readOk: true }; kbSaved = { ...kb }; }
+    else if (!kb) { kb = { ...defaultKb(), readOk: false, readError: res.error }; kbSaved = { ...kb }; }
+    else if (res.error) toast(res.error, true);
+    renderKb();
+  },
+  applied(res) {
+    clearTimeout(applyTimer);
+    resetApply();
+    if (res.ok) { kbSaved = { ...kb }; toast(t("t.applied")); }
+    else toast(res.error, true);
+    renderKb();
+  },
+  toast(msg, err) { toast(msg, err); },
+  synced() { setSyncing(false); },
+};
+
+function defaultKb() { return { effect: 1, brightness: 5, speed: 2, color: 7, custom: "", debounce: 4, sleep: 10 }; }
+
+function loadKeyboard() {
+  if (kbLoading) return;
+  kbLoading = true;
+  renderKb();
+  call("readKeyboard");
+}
+
+function applyKeyboard() {
+  if (!kb) return;
+  $$(".apply").forEach(b => { b.disabled = true; b.innerHTML = spinner() + t("sending"); });
+  call("applyKeyboard", pick(kb));
+  // Filet de sécurité : le bouton ne reste jamais bloqué.
+  clearTimeout(applyTimer);
+  applyTimer = setTimeout(() => { resetApply(); toast(t("t.timeout"), true); }, 20000);
+}
+function resetApply() { $$(".apply").forEach(b => { b.disabled = false; b.textContent = t("btn.apply"); }); }
+
+function renderKb() {
+  let msg = "", cls = "info";
+  if (state.conn === "dongleOff") { msg = t("n.dongleOff"); cls = "warn"; }
+  else if (!canTalk()) { msg = t("n.connect"); cls = "err"; }
+  else if (kbLoading && !kb) msg = t("n.reading");
+  else if (kb && !kb.readOk) { msg = t("n.readFail", { e: kb.readError || "—" }); cls = "warn"; }
+  else if (state.conn === "bluetooth") { msg = t("n.bt"); cls = "warn"; }
+  [$("#lightNotice"), $("#kbNotice")].forEach(n => { n.className = "notice " + cls + (msg ? "" : " hidden"); n.querySelector(".ntext").textContent = msg; });
+
+  const locked = !canTalk() || !kb;
+  $("#lightBody").classList.toggle("locked", locked);
+  $("#kbBody").classList.toggle("locked", locked);
+  $$(".actions").forEach(x => x.classList.toggle("locked", locked));
+  $$(".discard").forEach(b => b.classList.toggle("hidden", !dirty()));
+  if (!kb) return;
+
+  setOn("#effects", kb.effect);
+  setOn("#swatches", kb.color);
+  if (kb.color === 8 && kb.custom) { $(".sw.custom").style.setProperty("--custom", kb.custom); $("#customColor").value = kb.custom; }
+  setRange($("#bright"), Math.max(1, kb.brightness || 1));
+  setRange($("#speed"), kb.speed);
+  $("#brightVal").textContent = (kb.brightness || 0) + " / 5";
+  $("#speedVal").textContent = t("speeds")[kb.speed] || "";
+  setOn("#debounce", kb.debounce);
+  setOn("#sleep", kb.sleep);
+  const off = kb.effect === 0;
+  $("#swatches").parentElement.classList.toggle("locked", off);
+  $("#bright").closest(".card").classList.toggle("locked", off);
+  $("#colorHint").textContent = kb.color === 7 ? t("colorRainbow")
+    : kb.color === 8 ? t("colorCustom", { c: (kb.custom || "").toUpperCase() })
+    : t("colorPreset", { c: t("colors")[kb.color] });
+}
+
+function setSyncing(on) {
+  const b = $("#syncBtn");
+  b.disabled = !!on || !canTalk();
+  b.querySelector("svg").classList.toggle("spin", !!on);
+  $("#syncLabel").textContent = on ? t("syncing") : t("sync");
+}
+
+function spinner() {
+  return `<svg class="spin" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 8a6 6 0 1 1-6-6"/></svg>`;
+}
+
+let toastTimer;
+function toast(msg, err) {
+  const el = $("#toast");
+  el.textContent = msg;
+  el.className = "toast show" + (err ? " err" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.className = "toast" + (err ? " err" : ""), 3500);
+}
+
+/* pas de menu contextuel ni de rechargement */
+document.addEventListener("contextmenu", e => e.preventDefault());
+document.addEventListener("keydown", e => {
+  if (e.key === "F5" || (e.ctrlKey && ["r", "R", "p", "P", "f", "F"].includes(e.key))) e.preventDefault();
+});
+
+build();
+call("getState").then(s => s && app.state(s));
+</script>
+</body>
+</html>
