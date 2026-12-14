@@ -745,7 +745,8 @@ func readLighting() (Lighting, Connection, error) {
 		if err != nil {
 			return err
 		}
-		if allZero(prof) {
+		if !validProfile(prof) {
+			logf("profil lu sans signature via %s : % x", l.id(), prof)
 			return errNoReply
 		}
 		tab, _ := l.query(l.cmds().getTab, tableSize) // facultatif
@@ -760,9 +761,10 @@ func readLighting() (Lighting, Connection, error) {
 func applyLighting(want Lighting) (Connection, error) {
 	return withLink(func(l link) error {
 		prof, err := l.query(l.cmds().getLED, profileSize)
-		if err != nil || allZero(prof) {
-			// Sans le profil actuel, on écraserait des réglages inconnus (langue de l'écran…) : on n'écrit rien.
-			logf("profil illisible via %s (%v) : rien n'est écrit", l.id(), err)
+		if err != nil || !validProfile(prof) {
+			// Sans un profil actuel intact (signature 5a a5), on risquerait d'écraser des réglages
+			// inconnus : on n'écrit rien.
+			logf("profil illisible ou incomplet via %s (%v) : rien n'est écrit", l.id(), err)
 			if err == nil {
 				err = errNoReply
 			}

@@ -31,7 +31,7 @@ func TestWirelessChunks(t *testing.T) {
 }
 
 func TestProfileRoundTrip(t *testing.T) {
-	in := Lighting{Effect: 2, Brightness: 3, Speed: 1, Color: colorCustom, Custom: "#d4af37", Debounce: 1, Sleep: 40}
+	in := Lighting{Effect: 2, Brightness: 3, Speed: 1, Color: colorCustom, Custom: "#d4af37", Debounce: 1, Sleep: 40, ScreenLang: 1, IdleScreen: 2}
 	prof := patchProfile(nil, in)
 	tab, dirty := patchColorTable(nil, in)
 	if !dirty {
@@ -42,12 +42,12 @@ func TestProfileRoundTrip(t *testing.T) {
 		t.Fatalf("aller-retour : %+v != %+v", out, in)
 	}
 	// Une couleur de la palette reste une couleur de la palette.
-	in2 := Lighting{Effect: 11, Brightness: 5, Speed: 4, Color: 2, Debounce: 4, Sleep: 0}
+	in2 := Lighting{Effect: 11, Brightness: 5, Speed: 4, Color: 2, Debounce: 4, Sleep: 0, ScreenLang: 0, IdleScreen: 1}
 	if got := parseProfile(patchProfile(prof, in2), tab); got != in2 {
 		t.Fatalf("aller-retour 2 : %+v != %+v", got, in2)
 	}
 	// Éteint
-	off := parseProfile(patchProfile(prof, Lighting{Effect: 0, Debounce: 4, Sleep: 10}), tab)
+	off := parseProfile(patchProfile(prof, Lighting{Effect: 0, Debounce: 4, Sleep: 10, ScreenLang: -1, IdleScreen: -1}), tab)
 	if off.Effect != 0 || off.Brightness != 0 {
 		t.Fatalf("éteint : %+v", off)
 	}
@@ -93,7 +93,7 @@ func TestScreenPackets(t *testing.T) {
 func TestProfileKeepsUnknownBytes(t *testing.T) {
 	base := defaultProfile()
 	base[5], base[11], base[0x38], base[0x39], base[40], base[100] = 2, 7, 0x12, 0x34, 0x55, 0x66
-	p := patchProfile(base, Lighting{Effect: 3, Brightness: 4, Speed: 1, Color: 2, Debounce: 1, Sleep: 20})
+	p := patchProfile(base, Lighting{Effect: 3, Brightness: 4, Speed: 1, Color: 2, Debounce: 1, Sleep: 20, ScreenLang: -1, IdleScreen: -1})
 	for _, i := range []int{5, 11, 0x38, 0x39, 40, 100} {
 		if p[i] != base[i] {
 			t.Fatalf("octet %d modifié : %#x -> %#x", i, base[i], p[i])
@@ -101,5 +101,41 @@ func TestProfileKeepsUnknownBytes(t *testing.T) {
 	}
 	if p[10] != 3 || p[6] != 16 || p[2] != 1 || p[24] != 20 {
 		t.Fatal("réglages connus non appliqués")
+	}
+}
+
+// Profils réellement lus sur le clavier (relevés A, B, C) : chinois/heure, anglais/heure, anglais/GIF.
+func TestRealProfiles(t *testing.T) {
+	const a = "0003010100001403070007000100000000000000040400ff0a00000000000000030000000000000000000000000000000000000100000001000013471447144714471447143714371447144714471437144714471447144714471447144714470447074707470744074407440744074407440744040404040404040404045aa5"
+	p, err := hex.DecodeString(a)
+	if err != nil || len(p) != 128 {
+		t.Fatalf("profil de test invalide (%d octets)", len(p))
+	}
+	if !validProfile(p) {
+		t.Fatal("signature 5a a5 non reconnue")
+	}
+	l := parseProfile(p, nil)
+	if l.ScreenLang != 0 || l.IdleScreen != 1 || l.Effect != 7 || l.Debounce != 1 || l.Sleep != 10 {
+		t.Fatalf("lecture A : %+v", l)
+	}
+	// Passer en anglais + GIF ne doit changer que les octets 53 et 51.
+	l.ScreenLang, l.IdleScreen = 1, 2
+	q := patchProfile(p, l)
+	for i := range p {
+		want := p[i]
+		switch i {
+		case profScreenLang:
+			want = 1
+		case profIdleScreen:
+			want = 2
+		}
+		if q[i] != want {
+			t.Fatalf("octet %d : %#x, attendu %#x", i, q[i], want)
+		}
+	}
+	bad := append([]byte(nil), p...)
+	bad[127] = 0
+	if validProfile(bad) {
+		t.Fatal("profil sans signature accepté")
 	}
 }

@@ -145,6 +145,21 @@ type Lighting struct {
 	Custom     string `json:"custom"`     // "#rrggbb" si Color == 8
 	Debounce   int    `json:"debounce"`   // 1 (jeu) ou 4 (bureau) ms
 	Sleep      int    `json:"sleep"`      // 0 (jamais), 10, 20, 40, 60 min
+	ScreenLang int    `json:"screenLang"` // langue de l'écran : 0 chinois, 1 anglais, -1 inconnue (inchangée)
+	IdleScreen int    `json:"idleScreen"` // écran de veille : 1 heure, 2 image/GIF, -1 inconnu (inchangé)
+}
+
+// Octets du profil relevés sur le clavier d'Axel en comparant trois lectures.
+const (
+	profScreenLang = 53 // 0 = chinois, 1 = anglais
+	profIdleScreen = 51 // 1 = heure, 2 = image / GIF
+	profSig0       = 126
+	profSig1       = 127 // le profil se termine par 5a a5
+)
+
+// validProfile : profil complet et intact (signature 5a a5 en fin de profil).
+func validProfile(p []byte) bool {
+	return len(p) >= profileSize && p[profSig0] == 0x5a && p[profSig1] == 0xa5
 }
 
 const colorRainbow, colorCustom = 7, 8
@@ -166,6 +181,12 @@ func (l *Lighting) normalize() {
 	default:
 		l.Sleep = 10
 	}
+	if l.ScreenLang != 0 && l.ScreenLang != 1 {
+		l.ScreenLang = -1
+	}
+	if l.IdleScreen != 1 && l.IdleScreen != 2 {
+		l.IdleScreen = -1
+	}
 }
 
 // defaultProfile : profil complet tel que le construit rkm87-linux (si la lecture échoue).
@@ -173,6 +194,8 @@ func defaultProfile() []byte {
 	b := make([]byte, profileSize)
 	b[2], b[3] = 4, 4
 	b[24] = 10
+	b[profScreenLang], b[profIdleScreen] = 1, 1
+	b[profSig0], b[profSig1] = 0x5a, 0xa5
 	for eff := 1; eff <= 20; eff++ {
 		o := 56 + eff*2
 		if o+1 < profileSize {
@@ -185,9 +208,15 @@ func defaultProfile() []byte {
 
 // parseProfile lit le profil (128 o) et, si fourni, la table de couleurs (420 o).
 func parseProfile(p, tab []byte) Lighting {
-	l := Lighting{Effect: 1, Brightness: 5, Speed: 2, Color: colorRainbow, Debounce: 4, Sleep: 10}
+	l := Lighting{Effect: 1, Brightness: 5, Speed: 2, Color: colorRainbow, Debounce: 4, Sleep: 10, ScreenLang: -1, IdleScreen: -1}
 	if len(p) < profileSize {
 		return l
+	}
+	if v := int(p[profScreenLang]); v == 0 || v == 1 {
+		l.ScreenLang = v
+	}
+	if v := int(p[profIdleScreen]); v == 1 || v == 2 {
+		l.IdleScreen = v
 	}
 	switch {
 	case p[3] == 1 || p[3] == 4:
@@ -238,6 +267,12 @@ func patchProfile(base []byte, l Lighting) []byte {
 	}
 	p[2], p[3] = byte(l.Debounce), byte(l.Debounce)
 	p[24] = byte(l.Sleep)
+	if l.ScreenLang >= 0 {
+		p[profScreenLang] = byte(l.ScreenLang)
+	}
+	if l.IdleScreen >= 0 {
+		p[profIdleScreen] = byte(l.IdleScreen)
+	}
 
 	off := l.Effect == 0 || l.Brightness == 0
 	pal := l.Color

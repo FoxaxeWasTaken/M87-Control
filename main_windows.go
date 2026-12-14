@@ -22,7 +22,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const appVersion = "1.5.1"
+const appVersion = "1.5.2"
 const appTitle = "M87 Control"
 
 //go:embed ui.html
