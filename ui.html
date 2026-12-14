@@ -913,7 +913,7 @@ function rnd(i, s) { const x = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; ret
 // hue : teinte imposée ; force : ignore la couleur choisie ; sinon couleur choisie
 // (ou, en multicolore, une couleur fixe aléatoire par touche).
 const KEY_L = { cx: 10.25, cy: 3.75 }; // l'Éclosion part de la touche L
-function effectLevel(eff, k, i, t, W, H) {
+function effectLevel(eff, k, i, t, W, H, multi) {
   const cx = W / 2, cy = H / 2, dx = k.cx - cx, dy = k.cy - cy, dist = Math.hypot(dx, dy);
   switch (eff) {
     case 1: return { a: 1 };                                                  // Fixe : rien ne bouge
@@ -939,7 +939,9 @@ function effectLevel(eff, k, i, t, W, H) {
     case 9: return { a: 1 };                                                  // Traînée : identique à Fixe au repos
     case 10: { const pos = (t * 10) % (W * H); const row = Math.floor(pos / W), col = row % 2 ? W - (pos % W) : pos % W;
                const d = Math.abs(k.cy - (row + .5)) < .6 ? Math.abs(k.cx - col) : 99; return { a: d < 3 ? 1 - d / 3 : 0.03, hue: t * 60 }; }
-    case 11: return { a: .2 + .8 * (0.5 + 0.5 * Math.sin(k.cx * .55 - t * 3)) }; // Flux néon : balayage de luminosité
+    case 11: return multi // Flux néon : en multicolore les couleurs défilent ; en couleur unique la luminosité oscille
+      ? { a: 1, hue: (k.cx + k.cy) * 18 - t * 90 }
+      : { a: .2 + .8 * (0.5 + 0.5 * Math.sin(k.cx * .55 - t * 3)) };
     case 12: { const ph = (t * .35 + rnd(i, 4) * 3) % 3; return { a: ph < .5 ? 1 - ph * 2 : 0.03 }; }
     case 13: { const y = cy + Math.sin(k.cx * .5 - t * 3) * 2; const d = Math.abs(k.cy - y); return { a: Math.max(.04, 1 - d / 1.6), hue: k.cx * 20 }; }
     case 14: { const p = (Math.sin(t * 1.5) * .5 + .5) * W; const d = Math.abs(k.cx - p); return { a: Math.max(.04, 1 - d / 2.5) }; }
@@ -972,7 +974,7 @@ function drawPreview(ts) {
   const bright = k.effect === 0 ? 0 : (k.brightness || 0) / 5;
   const base = k.color === 8 ? hexRgb(k.custom) : k.color < 7 ? hexRgb(COLORS[k.color]) : null;
   kbKeys.forEach((key, i) => {
-    const lv = effectLevel(k.effect, key, i, t, W, H);
+    const lv = effectLevel(k.effect, key, i, t, W, H, k.color === 7);
     // multicolore sans teinte imposée : couleur fixe aléatoire par touche (comme le clavier)
     const hue = lv.hue ?? rnd(i, 7) * 360;
     const col = lv.force || !base ? hsl(((hue % 360) + 360) % 360) : base;
