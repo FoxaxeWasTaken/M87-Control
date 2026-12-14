@@ -477,9 +477,20 @@ func linksFor(conn Connection, targets []HIDInfo) []link {
 }
 
 var (
-	hidSem   = make(chan struct{}, 1) // une seule conversation avec le clavier à la fois
-	goodLink string                   // dernier lien qui a fonctionné
+	hidSem     = make(chan struct{}, 1) // une seule conversation avec le clavier à la fois
+	goodLink   string                   // dernier lien qui a fonctionné (mémorisé entre deux démarrages)
+	onGoodLink func(string)             // appelé quand il change, pour l'enregistrer
 )
+
+func setGoodLink(id string) {
+	if id == goodLink {
+		return
+	}
+	goodLink = id
+	if onGoodLink != nil {
+		onGoodLink(id)
+	}
+}
 
 func lockHID(wait time.Duration) bool {
 	select {
@@ -516,7 +527,7 @@ func withLink(fn func(l link) error) (Connection, error) {
 	var last error
 	for _, l := range links {
 		if err := fn(l); err == nil {
-			goodLink = l.id()
+			setGoodLink(l.id())
 			return conn, nil
 		} else {
 			last = err
@@ -676,7 +687,7 @@ func awake(links []link) bool {
 	for _, l := range links {
 		on, err := l.status()
 		if err == nil {
-			goodLink = l.id()
+			setGoodLink(l.id())
 			return on
 		}
 		if errors.Is(err, errNoReply) {
@@ -750,8 +761,12 @@ func applyLighting(want Lighting) (Connection, error) {
 	return withLink(func(l link) error {
 		prof, err := l.query(l.cmds().getLED, profileSize)
 		if err != nil || allZero(prof) {
-			logf("profil illisible (%v) : envoi d'un profil complet", err)
-			prof = nil
+			// Sans le profil actuel, on écraserait des réglages inconnus (langue de l'écran…) : on n'écrit rien.
+			logf("profil illisible via %s (%v) : rien n'est écrit", l.id(), err)
+			if err == nil {
+				err = errNoReply
+			}
+			return err
 		}
 		if want.Effect != 0 && want.Color != colorRainbow {
 			var tab []byte
@@ -859,7 +874,7 @@ func uploadScreen(frames [][]byte, delayMs int, progress func(done, total int), 
 		ms, err := uploadOn(l, frames, delayMs, progress, cancelled)
 		if err == nil || errors.Is(err, errCancelled) {
 			if err == nil {
-				goodLink = l.id()
+				setGoodLink(l.id())
 			}
 			return ms, err
 		}
@@ -943,4 +958,27 @@ func uploadOn(l link, frames [][]byte, delayMs int, progress func(done, total in
 		time.Since(start).Round(time.Second), total, ms,
 		sendTime.Milliseconds()/int64(max(total, 1)), ackTime.Milliseconds()/int64(max(total, 1)))
 	return ms, nil
+}
+
+// readRawProfile lit le profil de 128 octets tel quel (outil de diagnostic).
+func readRawProfile() ([]byte, Connection, error) {
+	var out []byte
+	conn, err := withLink(func(l link) error {
+		p, err := l.query(l.cmds().getLED, profileSize)
+		if err != nil {
+			return err
+		}
+		out = p
+		return nil
+	})
+	return out, conn, err
+}
+
+// hexDump : 16 octets par ligne avec leur position, pour comparer deux profils.
+func hexDump(b []byte) string {
+	var sb strings.Builder
+	for i := 0; i < len(b); i += 16 {
+		fmt.Fprintf(&sb, "%03d  % x\n", i, b[i:min(i+16, len(b))])
+	}
+	return sb.String()
 }

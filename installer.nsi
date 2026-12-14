@@ -3,7 +3,7 @@ Unicode true
 
 !define APPNAME "M87 Control"
 !define EXENAME "M87Control.exe"
-!define VERSION "1.5.0"
+!define VERSION "1.5.1"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\M87Control"
 !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
 
@@ -15,7 +15,7 @@ RequestExecutionLevel user
 SetCompressor /SOLID lzma
 BrandingText "${APPNAME} ${VERSION}"
 
-VIProductVersion "1.5.0.0"
+VIProductVersion "1.5.1.0"
 VIAddVersionKey /LANG=1036 "ProductName" "${APPNAME}"
 VIAddVersionKey /LANG=1036 "FileDescription" "Installation de ${APPNAME}"
 VIAddVersionKey /LANG=1036 "FileVersion" "${VERSION}"

@@ -249,13 +249,17 @@ func patchProfile(base []byte, l Lighting) []byte {
 	if off {
 		bright, eff = 0, 0
 	}
-	p[5] = 0
+	// Seuls les octets dont le rôle est connu sont modifiés : le profil contient aussi des
+	// réglages non documentés (dont la langue de l'écran). Les remettre à zéro faisait passer
+	// l'écran en chinois au redémarrage du clavier.
+	wasCustom := p[9] == 1 || p[10] == 18 || p[10] == 19
 	p[6] = byte(bright)
 	p[7] = byte(l.Speed)
 	p[8] = byte(pal)
-	p[9] = 0 // effet intégré (pas le mode personnalisé touche par touche)
 	p[10] = byte(eff)
-	p[11], p[0x38], p[0x39] = 0, 0, 0
+	if wasCustom { // on quitte le mode touche par touche : on défait ce qu'il avait posé
+		p[9], p[11], p[0x38], p[0x39] = 0, 0, 0, 0
+	}
 	slot := l.Effect
 	if slot == 0 {
 		slot = 1

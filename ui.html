@@ -220,6 +220,8 @@
   .seg .chip span { display: block; color: var(--muted); font-size: 11.5px; font-weight: 400; margin-top: 2px; }
   .seg .chip.on span { color: #cdb56a; }
 
+  .kb-preview { width: 100%; aspect-ratio: 18.9 / 6.9; display: block; border-radius: 10px; background: #08080a; }
+
   /* écran */
   .drop {
     position: relative; aspect-ratio: 240 / 135; border-radius: 12px; overflow: hidden; cursor: pointer;
@@ -406,6 +408,11 @@
     </div>
     <div id="lightBody">
       <div class="card">
+        <h2 data-i18n="light.preview"></h2>
+        <canvas id="kbPreview" class="kb-preview"></canvas>
+        <p class="hint" style="margin-top:8px" data-i18n="light.previewHint"></p>
+      </div>
+      <div class="card">
         <h2 data-i18n="light.effect"></h2>
         <div class="chips c4" id="effects"></div>
       </div>
@@ -463,6 +470,10 @@
         <div class="txt"><b data-i18n="help.diag"></b><span data-i18n="help.diagHint"></span></div>
         <button class="btn btn-ghost" id="diagBtn" data-i18n="help.copy"></button>
       </div>
+      <div class="row">
+        <div class="txt"><b data-i18n="help.profile"></b><span data-i18n="help.profileHint"></span></div>
+        <button class="btn btn-ghost" id="profileBtn" data-i18n="help.copy"></button>
+      </div>
     </div>
     <div class="actions kb-actions">
       <button class="btn btn-ghost btn-icon refresh" data-i18n-title="btn.refresh"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 1.8v2.9h-2.9"/></svg></button>
@@ -500,6 +511,7 @@ const I18N = {
     "app.title": "Application",
     "app.autostart": "Lancer au démarrage de Windows", "app.autostartHint": "Démarre discrètement dans la zone de notification",
     "app.notif": "Me prévenir en cas d'échec", "app.notifHint": "Notification Windows si une remise à l'heure automatique échoue",
+    "light.preview": "Aperçu", "light.previewHint": "Simulation indicative : le rendu sur le clavier peut différer un peu.",
     "light.effect": "Effet", "light.color": "Couleur", "light.intensity": "Intensité",
     "light.brightness": "Luminosité", "light.speed": "Vitesse de l'effet", "light.slow": "Lent", "light.fast": "Rapide",
     speeds: ["Très lent", "Lent", "Moyen", "Rapide", "Très rapide"],
@@ -513,6 +525,7 @@ const I18N = {
     "kb.office": "Bureau · 4 ms", "kb.officeHint": "Filtre les doubles frappes",
     "kb.sleep": "Mise en veille sans fil", "kb.sleepHint": "En dongle et en Bluetooth, le clavier s'endort après ce délai pour économiser la batterie.",
     never2: "Jamais",
+    "help.profile": "Profil brut", "help.profileHint": "Copie les 128 octets de réglages du clavier (pour repérer de nouvelles options)",
     "help.title": "Assistance", "help.diag": "Diagnostic", "help.diagHint": "Copie les infos techniques du clavier pour signaler un problème", "help.copy": "Copier",
     "btn.apply": "Appliquer", "btn.discard": "Annuler les modifications", sending: "Envoi…",
     footer: "Fermer cette fenêtre réduit l'application dans la zone de notification.",
@@ -558,6 +571,7 @@ const I18N = {
     "app.title": "App",
     "app.autostart": "Start with Windows", "app.autostartHint": "Starts quietly in the system tray",
     "app.notif": "Notify me on failure", "app.notifHint": "Windows notification if an automatic clock sync fails",
+    "light.preview": "Preview", "light.previewHint": "Approximate simulation: the keyboard may render it slightly differently.",
     "light.effect": "Effect", "light.color": "Color", "light.intensity": "Intensity",
     "light.brightness": "Brightness", "light.speed": "Effect speed", "light.slow": "Slow", "light.fast": "Fast",
     speeds: ["Very slow", "Slow", "Medium", "Fast", "Very fast"],
@@ -571,6 +585,7 @@ const I18N = {
     "kb.office": "Office · 4 ms", "kb.officeHint": "Filters double presses",
     "kb.sleep": "Wireless sleep", "kb.sleepHint": "On the dongle and Bluetooth, the keyboard sleeps after this delay to save battery.",
     never2: "Never",
+    "help.profile": "Raw profile", "help.profileHint": "Copies the keyboard's 128 settings bytes (to find new options)",
     "help.title": "Support", "help.diag": "Diagnostics", "help.diagHint": "Copies the keyboard's technical info to report a problem", "help.copy": "Copy",
     "btn.apply": "Apply", "btn.discard": "Discard changes", sending: "Sending…",
     footer: "Close this window to minimize the app to the system tray.",
@@ -650,6 +665,7 @@ function build() {
 $$("nav button").forEach(b => b.onclick = () => {
   $$("nav button").forEach(x => x.classList.toggle("active", x === b));
   $$(".tab").forEach(x => x.classList.toggle("active", x.id === "tab-" + b.dataset.tab));
+  if (b.dataset.tab === "light") startPreview();
   if (b.dataset.tab !== "clock" && !kb && canTalk()) loadKeyboard();
 });
 $$("#lang button").forEach(b => b.onclick = () => {
@@ -664,6 +680,7 @@ $$("#lang button").forEach(b => b.onclick = () => {
 });
 $("#syncBtn").onclick = () => { setSyncing(true); call("syncNow"); };
 $("#diagBtn").onclick = () => call("copyDiagnostic");
+$("#profileBtn").onclick = () => call("copyProfile");
 $("#bright").oninput = e => edit({ brightness: +e.target.value });
 $("#speed").oninput = e => edit({ speed: +e.target.value });
 $$("#debounce .chip").forEach(b => b.onclick = () => edit({ debounce: +b.dataset.v }));
@@ -821,6 +838,100 @@ function toast(msg, err) {
   toastTimer = setTimeout(() => el.className = "toast" + (err ? " err" : ""), 3500);
 }
 
+
+
+/* ---------- aperçu animé de l'éclairage ---------- */
+// Disposition TKL (87 touches) en unités de touche : largeur > 0 = touche, < 0 = espace.
+const KB_ROWS = [
+  [1, -1, 1, 1, 1, 1, -.5, 1, 1, 1, 1, -.5, 1, 1, 1, 1, -.25, 1, 1, 1],
+  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, -.25, 1, 1, 1],
+  [1.5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.5, -.25, 1, 1, 1],
+  [1.75, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2.25],
+  [2.25, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2.75, -1.25, 1],
+  [1.25, 1.25, 1.25, 6.25, 1.25, 1.25, 1.25, 1.25, -.25, 1, 1, 1],
+];
+let kbKeys = null, previewRaf = 0;
+
+function buildKeys() {
+  const keys = [];
+  KB_ROWS.forEach((row, r) => {
+    const y = r === 0 ? 0 : r + 0.25; // petit espace sous la rangée des F
+    let x = 0;
+    for (const w of row) {
+      if (w > 0) keys.push({ x, y, w, cx: x + w / 2, cy: y + .5 });
+      x += Math.abs(w);
+    }
+  });
+  return keys;
+}
+
+function hsl(h, l = .5) {
+  const a = Math.min(l, 1 - l), f = n => { const k = (n + h / 30) % 12; return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+  return [f(0) * 255, f(8) * 255, f(4) * 255];
+}
+function hexRgb(h) { const n = parseInt((h || "#d4af37").slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+// bruit déterministe par touche
+function rnd(i, s) { const x = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return x - Math.floor(x); }
+
+function effectLevel(eff, k, i, t, W, H) {
+  const cx = W / 2, cy = H / 2, dx = k.cx - cx, dy = k.cy - cy, dist = Math.hypot(dx, dy);
+  switch (eff) {
+    case 1: return { a: 1 };
+    case 2: return { a: .15 + .85 * (0.5 + 0.5 * Math.sin(t * 2)) };
+    case 3: return { a: 1, hue: (k.cx * 20 - t * 120) };
+    case 4: return { a: Math.sin(t * 6) > 0 ? 1 : 0.05 };
+    case 5: { const ph = (t * .6 + rnd(i, 1)) % 1; return { a: ph < .25 ? 1 - ph * 4 : 0.03, hue: rnd(i, Math.floor(t * .6 + rnd(i, 1))) * 360 }; }
+    case 6: return { a: 1, hue: Math.atan2(dy, dx) * 180 / Math.PI + t * 90 };
+    case 7: return { a: Math.max(.05, Math.cos(dist * 1.3 - t * 5) * .5 + .5), hue: dist * 30 - t * 60 };
+    case 8: { const ph = (t * .45 + rnd(i, 2)) % 1; return { a: ph < .12 ? Math.sin(ph / .12 * Math.PI) : 0.04, hue: rnd(i, 3) * 360 }; }
+    case 9: { const p = (t * 6) % (W + 6) - 3; const d = p - k.cx; return { a: d >= 0 && d < 5 ? 1 - d / 5 : 0.03, hue: k.cx * 15 }; }
+    case 10: { const pos = (t * 10) % (W * H); const row = Math.floor(pos / W), col = row % 2 ? W - (pos % W) : pos % W;
+               const d = Math.abs(k.cy - (row + .5)) < .6 ? Math.abs(k.cx - col) : 99; return { a: d < 3 ? 1 - d / 3 : 0.03, hue: t * 60 }; }
+    case 11: return { a: 1, hue: (k.cx + k.cy) * 18 - t * 90 };
+    case 12: { const ph = (t * .35 + rnd(i, 4) * 3) % 3; return { a: ph < .5 ? 1 - ph * 2 : 0.03 }; }
+    case 13: { const y = cy + Math.sin(k.cx * .5 - t * 3) * 2; const d = Math.abs(k.cy - y); return { a: Math.max(.04, 1 - d / 1.6), hue: k.cx * 20 }; }
+    case 14: { const p = (Math.sin(t * 1.5) * .5 + .5) * W; const d = Math.abs(k.cx - p); return { a: Math.max(.04, 1 - d / 2.5) }; }
+    case 15: { const ang = Math.atan2(dy, dx) - t * 2; const v = Math.cos(ang * 2); return { a: Math.max(.04, v), hue: ang * 57 }; }
+    case 16: { const fall = (t * 4 + rnd(Math.floor(k.cx), 5) * H * 3) % (H + 4); const d = fall - k.cy; return { a: d >= 0 && d < 3 ? 1 - d / 3 : 0.03, hue: k.cx * 20 }; }
+    case 17: { let a = 0.03; for (let n = 0; n < 3; n++) { const cyc = Math.floor(t * .5 + n / 3); const px = rnd(n, cyc) * W, py = rnd(n + 9, cyc) * H;
+               const r = ((t * .5 + n / 3) % 1) * 8; const d = Math.abs(Math.hypot(k.cx - px, k.cy - py) - r); a = Math.max(a, 1 - d / 1.2); } return { a, hue: t * 40 }; }
+  }
+  return { a: 0 };
+}
+
+function drawPreview(ts) {
+  const c = $("#kbPreview");
+  if (!c || !$("#tab-light").classList.contains("active")) { previewRaf = 0; return; }
+  previewRaf = requestAnimationFrame(drawPreview);
+  const dpr = window.devicePixelRatio || 1, cw = c.clientWidth, ch = c.clientHeight;
+  if (c.width !== Math.round(cw * dpr)) { c.width = Math.round(cw * dpr); c.height = Math.round(ch * dpr); }
+  const ctx = c.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cw, ch);
+  if (!kbKeys) kbKeys = buildKeys();
+  const W = 18.25, H = 6.25, pad = .35, u = Math.min(cw / (W + pad * 2), ch / (H + pad * 2));
+  const ox = (cw - W * u) / 2, oy = (ch - H * u) / 2;
+  const k = kb || defaultKb();
+  const speeds = [.35, .6, 1, 1.6, 2.4];
+  const t = ts / 1000 * speeds[k.speed ?? 2];
+  const bright = k.effect === 0 ? 0 : (k.brightness || 0) / 5;
+  const base = k.color === 8 ? hexRgb(k.custom) : k.color < 7 ? hexRgb(COLORS[k.color]) : null;
+  kbKeys.forEach((key, i) => {
+    const lv = effectLevel(k.effect, key, i, t, W, H);
+    const col = base || hsl(((lv.hue ?? key.cx * 20 - t * 60) % 360 + 360) % 360);
+    const a = Math.max(0, Math.min(1, lv.a)) * bright;
+    const x = ox + key.x * u + u * .06, y = oy + key.y * u + u * .06, w = key.w * u - u * .12, h = u * .88, r = u * .16;
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, r);
+    ctx.fillStyle = "#151518"; ctx.fill();
+    if (a > .02) {
+      ctx.shadowColor = `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},${a})`; ctx.shadowBlur = u * .5 * a;
+      ctx.fillStyle = `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},${0.15 + a * .75})`; ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+    ctx.strokeStyle = "rgba(255,255,255,.06)"; ctx.lineWidth = 1; ctx.stroke();
+  });
+}
+function startPreview() { if (!previewRaf) previewRaf = requestAnimationFrame(drawPreview); }
 
 /* ---------- écran : image / GIF ---------- */
 let media = null, fitMode = "fill", frameStep = 1, previewTimer = null, uploading = false, uploadStart = 0;

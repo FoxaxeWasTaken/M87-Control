@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -21,7 +22,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const appVersion = "1.5.0"
+const appVersion = "1.5.1"
 const appTitle = "M87 Control"
 
 //go:embed ui.html
@@ -89,6 +90,8 @@ func main() {
 
 	app := &App{cfg: loadConfig(), resetTimer: make(chan struct{}, 1), lastVol: -1, lastVolTry: -1, liveVol: -1}
 	setLang(app.cfg.Language)
+	goodLink = app.cfg.LastLink // évite de réessayer les mauvaises interfaces à chaque démarrage
+	onGoodLink = func(id string) { app.updateConfig(func(c *Config) { c.LastLink = id }) }
 	logf("démarrage v%s (caché=%v)", appVersion, startHidden)
 	if autostartEnabled() {
 		setAutostart(true) // met à jour le chemin de l'exe et retire l'ancienne entrée
@@ -513,6 +516,23 @@ func (a *App) bind(wv webview2.WebView) {
 		case path != "":
 			a.eval(jsCall("toast", tr("export.done", filepath.Base(path)), false))
 		}
+	})
+
+	// Profil brut (hexa) : sert à repérer les octets de réglages non documentés en comparant deux lectures.
+	wv.Bind("copyProfile", func() {
+		go func() {
+			p, conn, err := readRawProfile()
+			if err != nil {
+				a.eval(jsCall("toast", capitalize(err.Error()), true))
+				return
+			}
+			text := fmt.Sprintf("M87 profile (%s, %s, %s)\n%s", conn.Key(), appVersion, time.Now().Format("2006-01-02 15:04:05"), hexDump(p))
+			a.mw.Synchronize(func() {
+				if walk.Clipboard().SetText(text) == nil {
+					a.eval(jsCall("toast", tr("toast.profile"), false))
+				}
+			})
+		}()
 	})
 
 	wv.Bind("copyDiagnostic", func() {

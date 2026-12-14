@@ -34,7 +34,7 @@ The RK M87's little screen shows the time and the system volume, but its clock d
 - **Clock sync**: sends the PC's time to the keyboard on a schedule (1 min → 24 h), as soon as the keyboard is plugged in or woken up, or on demand. The time is sent on the exact second boundary.
 - **Volume on the screen**: mirrors the Windows master volume (and mute) live, or every 1 / 5 / 15 min. The app shows the volume instantly; the keyboard gets it once the knob is released.
 - **Custom screen image**: drop any animated GIF or picture (up to 100 frames), choose fill / fit / stretch, preview it, and send it to the 240 × 135 screen over the USB cable, with progress, time left and cancel. Long GIFs can be sent with every 2nd or 3rd frame to cut the upload time (the animation keeps its length). The last image sent is remembered (the keyboard can't be read back) and can be exported.
-- **Lighting**: 17 built-in effects, 7 preset colors, multicolor or any custom color, brightness and speed.
+- **Lighting**: live animated preview of the keyboard, 17 built-in effects, 7 preset colors, multicolor or any custom color, brightness and speed.
 - **Keyboard settings**: key debounce (Gaming 1 ms / Office 4 ms) and wireless sleep delay. Current settings are read from the keyboard, with a ↻ button to reload them.
 - **Connection status**: USB cable, 2.4 GHz dongle, Bluetooth, or *dongle plugged in but keyboard off/asleep*. Over Bluetooth the M87 doesn't expose its configuration interface, so the app only shows the status there.
 - **Tray app**: lives in the notification area, optional start with Windows, one-click sync from the tray menu.
@@ -46,11 +46,11 @@ The RK M87's little screen shows the time and the system volume, but its clock d
 | | USB cable | 2.4 GHz dongle | Bluetooth |
 |---|:---:|:---:|:---:|
 | Connection detection | ✅ | ✅ (incl. keyboard off) | ✅ |
-| Clock & volume | ✅ | 🧪 | ❌ not supported by the keyboard |
-| Lighting & settings | ✅ | 🧪 | ❌ |
-| Screen image / GIF | ✅ | — | — |
+| Clock & volume | ✅ | ✅ | ❌ |
+| Lighting & settings | ✅ | ✅ | ❌ |
+| Screen image / GIF | ✅ | ❌ | ❌ |
 
-✅ verified on real hardware · 🧪 implemented, not yet verified
+✅ works (verified on real hardware) · ❌ not possible: image uploads need the USB cable, and over Bluetooth the keyboard doesn't expose its configuration interface at all
 
 Developed with an RK M87 reporting USB IDs `258A:01D6` (cable) and `258A:0150` (dongle). Other M87 revisions (`01A2`…) use the same protocol and should work.
 
@@ -74,7 +74,7 @@ The M87 exposes a vendor-defined HID interface. M87 Control talks to it directly
 - **2.4 GHz dongle**: 20-byte output/input reports, report ID `0x13`, 14-byte payload chunks + checksum. Command `0x07` asks the dongle whether the keyboard is awake.
 - **Screen**: command `0x0B` carries date, time and volume in one 14-byte payload. That's why every volume update also refreshes the clock.
 - **Screen image**: GIFs are decoded in the UI by a small built-in decoder (WebView2 pages loaded from memory don't get `ImageDecoder`), framed and encoded as 240 × 135 RGB565 (big-endian), then streamed with `0x0D` (start / finish / abort) and `0x0C` (512-byte pages with an inverted checksum). Each frame is 127 pages and the screen controller acknowledges every page through an input report, so the keyboard sets the pace: count roughly 25 s per frame.
-- **Lighting / settings**: 128-byte profile (`0x04` write / `0x84` or `0x44` read) and a 420-byte color table.
+- **Lighting / settings**: 128-byte profile (`0x04` write / `0x84` or `0x44` read) and a 420-byte color table. The profile also holds undocumented settings (such as the screen language), so M87 Control only changes the bytes it knows and never writes a profile it couldn't read first.
 
 All I/O is asynchronous with timeouts, so an unresponsive keyboard can never freeze the app. Protocol constants and packet builders live in [`protocol.go`](protocol.go) and are covered by unit tests.
 

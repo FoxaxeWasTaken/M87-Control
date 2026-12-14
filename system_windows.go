@@ -91,6 +91,7 @@ type Config struct {
 	Notifications    bool   `json:"notifications"`
 	Language         string `json:"language"`            // "fr" ou "en"
 	ScreenMsPerChunk int    `json:"screen_ms_per_chunk"` // vitesse mesurée du dernier envoi d'image
+	LastLink         string `json:"last_link"`           // interface HID qui a fonctionné en dernier
 }
 
 func defaultConfig() Config {

@@ -88,3 +88,18 @@ func TestScreenPackets(t *testing.T) {
 		t.Fatal("ACK non reconnu")
 	}
 }
+
+// Les octets au rôle inconnu (langue de l'écran…) doivent rester intacts.
+func TestProfileKeepsUnknownBytes(t *testing.T) {
+	base := defaultProfile()
+	base[5], base[11], base[0x38], base[0x39], base[40], base[100] = 2, 7, 0x12, 0x34, 0x55, 0x66
+	p := patchProfile(base, Lighting{Effect: 3, Brightness: 4, Speed: 1, Color: 2, Debounce: 1, Sleep: 20})
+	for _, i := range []int{5, 11, 0x38, 0x39, 40, 100} {
+		if p[i] != base[i] {
+			t.Fatalf("octet %d modifié : %#x -> %#x", i, base[i], p[i])
+		}
+	}
+	if p[10] != 3 || p[6] != 16 || p[2] != 1 || p[24] != 20 {
+		t.Fatal("réglages connus non appliqués")
+	}
+}
