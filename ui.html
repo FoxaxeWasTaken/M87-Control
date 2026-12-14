@@ -2,6 +2,8 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
+<!-- La page n'a besoin de rien d'extérieur : aucune ressource ni connexion réseau n'est autorisée. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>M87 Control</title>
 <style>
   :root {
@@ -1126,6 +1128,9 @@ function lzwDecode(minSize, data, count) {
 function decodeGifFrames(u8, max) {
   if (String.fromCharCode(u8[0], u8[1], u8[2]) !== "GIF") throw new Error("not a GIF");
   const W = u8[6] | (u8[7] << 8), H = u8[8] | (u8[9] << 8), packed = u8[10];
+  // Garde-fous contre un fichier piégé : taille d'image et mémoire totale bornées.
+  if (!W || !H || W * H > 4096 * 4096) throw new Error("GIF too large");
+  max = Math.max(1, Math.min(max, Math.floor(768 * 1024 * 1024 / (W * H * 4))));
   let p = 13, gct = null;
   const readTable = n => { const t = u8.subarray(p, p + n * 3); p += n * 3; return t; };
   if (packed & 0x80) gct = readTable(1 << ((packed & 7) + 1));

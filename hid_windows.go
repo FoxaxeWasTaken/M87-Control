@@ -800,14 +800,14 @@ func diagnostic() string {
 		return b.String()
 	}
 	conn, _ := detect(list)
-	fmt.Fprintf(&b, "%s %s — detected: %s — active link: %s\n", appTitle, appVersion, conn.Key(), goodLink)
+	fmt.Fprintf(&b, "%s %s — detected: %s — active link: %s\n", appTitle, appVersion, conn.Key(), redact(goodLink))
 	fmt.Fprintf(&b, "%d HID interfaces\n\n", len(list))
 	for _, i := range list {
 		if !isRK(i) {
 			continue
 		}
 		fmt.Fprintf(&b, "VID %04X PID %04X  page %04X usage %02X  in %d out %d feat %d  BT=%v  %q\n  %s\n",
-			i.VID, i.PID, i.UsagePage, i.Usage, i.InLen, i.OutLen, i.FeatLen, i.Bluetooth, i.Product, i.Path)
+			i.VID, i.PID, i.UsagePage, i.Usage, i.InLen, i.OutLen, i.FeatLen, i.Bluetooth, i.Product, redact(i.Path))
 	}
 	return b.String()
 }

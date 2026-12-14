@@ -22,7 +22,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const appVersion = "1.6.1"
+const appVersion = "1.6.2"
 const appTitle = "M87 Control"
 
 //go:embed ui.html
@@ -477,6 +477,12 @@ func (a *App) bind(wv webview2.WebView) {
 		a.cancelUpload.Store(false)
 		go func() {
 			defer a.uploading.Store(false)
+			if len(frames) > screenMaxFrames {
+				frames = frames[:screenMaxFrames] // limite avant tout décodage
+			}
+			if len(meta.Data) > 96<<20 { // fichier d'origine > ~70 Mo : on ne le mémorise pas
+				meta.Data = ""
+			}
 			raw := make([][]byte, 0, len(frames))
 			for _, f := range frames {
 				b, err := base64.StdEncoding.DecodeString(f)

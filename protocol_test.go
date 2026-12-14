@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/hex"
+	"strings"
 	"testing"
 	"time"
 )
@@ -137,5 +138,20 @@ func TestRealProfiles(t *testing.T) {
 	bad[127] = 0
 	if validProfile(bad) {
 		t.Fatal("profil sans signature accepté")
+	}
+}
+
+func TestRedact(t *testing.T) {
+	in := `\\?\hid#{00001812-0000-1000-8000-00805f9b34fb}_dev_vid&02046d_pid&b35a_rev&0011_ff2d0012406b&col01#d&c78cbe0&0&0000`
+	out := redact(in)
+	if strings.Contains(strings.ToLower(out), "ff2d0012406b") {
+		t.Fatalf("adresse non masquée : %s", out)
+	}
+	if !strings.Contains(out, "vid&02046d_pid&b35a") || !strings.Contains(out, "{00001812-0000-1000-8000-00805f9b34fb}") {
+		t.Fatalf("masquage trop large : %s", out)
+	}
+	usb := `\\?\hid#vid_258a&pid_01d6&mi_01&col07#c&18739e8a&0&0006#{4d1e55b2-f16f-11cf-88cb-001111000030}`
+	if redact(usb) != usb {
+		t.Fatalf("chemin USB modifié : %s", redact(usb))
 	}
 }

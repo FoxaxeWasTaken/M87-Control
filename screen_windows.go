@@ -50,6 +50,9 @@ func saveScreen(meta ScreenMeta, frames, delay int) error {
 	if err != nil {
 		return err
 	}
+	if len(raw) == 0 {
+		return os.ErrInvalid
+	}
 	if err := os.WriteFile(filepath.Join(screenDir(), "current.bin"), raw, 0o644); err != nil {
 		return err
 	}
