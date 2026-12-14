@@ -463,13 +463,6 @@
       <div class="card">
         <h2 data-i18n="kb.screen"></h2>
         <div class="row" style="padding-top:0">
-          <div class="txt"><b data-i18n="kb.lang"></b><span data-i18n="kb.langHint"></span></div>
-          <div class="seg seg-inline" id="screenLang">
-            <button class="chip" data-v="1">English</button>
-            <button class="chip" data-v="0">中文</button>
-          </div>
-        </div>
-        <div class="row">
           <div class="txt"><b data-i18n="kb.idle"></b><span data-i18n="kb.idleHint"></span></div>
           <div class="seg seg-inline" id="idleScreen">
             <button class="chip" data-v="1" data-i18n="kb.idleClock"></button>
@@ -545,7 +538,7 @@ const I18N = {
     "kb.office": "Bureau · 4 ms", "kb.officeHint": "Filtre les doubles frappes",
     "kb.screen": "Écran du clavier",
     "kb.lang": "Langue de l'écran", "kb.langHint": "Langue des menus affichés sur l'écran",
-    "kb.idle": "Écran de veille", "kb.idleHint": "Ce que l'écran affiche au repos",
+    "kb.idle": "Page affichée", "kb.idleHint": "Ce que l'écran du clavier affiche",
     "kb.idleClock": "Heure", "kb.idleGif": "Image / GIF",
     "kb.sleep": "Mise en veille sans fil", "kb.sleepHint": "En dongle et en Bluetooth, le clavier s'endort après ce délai pour économiser la batterie.",
     never2: "Jamais",
@@ -609,7 +602,7 @@ const I18N = {
     "kb.office": "Office · 4 ms", "kb.officeHint": "Filters double presses",
     "kb.screen": "Keyboard screen",
     "kb.lang": "Screen language", "kb.langHint": "Language of the menus on the screen",
-    "kb.idle": "Idle screen", "kb.idleHint": "What the screen shows when idle",
+    "kb.idle": "Shown page", "kb.idleHint": "What the keyboard screen displays",
     "kb.idleClock": "Clock", "kb.idleGif": "Image / GIF",
     "kb.sleep": "Wireless sleep", "kb.sleepHint": "On the dongle and Bluetooth, the keyboard sleeps after this delay to save battery.",
     never2: "Never",
@@ -712,7 +705,6 @@ $("#profileBtn").onclick = () => call("copyProfile");
 $("#bright").oninput = e => edit({ brightness: +e.target.value });
 $("#speed").oninput = e => edit({ speed: +e.target.value });
 $$("#debounce .chip").forEach(b => b.onclick = () => edit({ debounce: +b.dataset.v }));
-$$("#screenLang .chip").forEach(b => b.onclick = () => edit({ screenLang: +b.dataset.v }));
 $$("#idleScreen .chip").forEach(b => b.onclick = () => edit({ idleScreen: +b.dataset.v }));
 $$(".discard").forEach(b => b.onclick = () => { kb = { ...kbSaved }; renderKb(); });
 $$(".refresh").forEach(b => b.onclick = () => loadKeyboard());
@@ -734,7 +726,7 @@ function edit(change) { if (!kb) return; Object.assign(kb, change); renderKb(); 
 function dirty() { return kb && kbSaved && JSON.stringify(pick(kb)) !== JSON.stringify(pick(kbSaved)); }
 function pick(k) {
   return { effect: k.effect, brightness: k.brightness, speed: k.speed, color: k.color, custom: k.color === 8 ? (k.custom || "") : "",
-           debounce: k.debounce, sleep: k.sleep, screenLang: k.screenLang ?? -1, idleScreen: k.idleScreen ?? -1 };
+           debounce: k.debounce, sleep: k.sleep, screenLang: -1, idleScreen: k.idleScreen ?? -1 };
 }
 
 /* ---------- appels venant de Go ---------- */
@@ -842,7 +834,6 @@ function renderKb() {
   $("#brightVal").textContent = (kb.brightness || 0) + " / 5";
   $("#speedVal").textContent = t("speeds")[kb.speed] || "";
   setOn("#debounce", kb.debounce);
-  setOn("#screenLang", kb.screenLang);
   setOn("#idleScreen", kb.idleScreen);
   setOn("#sleep", kb.sleep);
   const off = kb.effect === 0;
