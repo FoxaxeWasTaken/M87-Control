@@ -410,7 +410,7 @@ const I18N = {
     "clock.onConnect": "Au branchement du clavier",
     "clock.onConnectHint": "Remet l'heure dès que le clavier est branché ou rallumé",
     "vol.title": "Volume sur l'écran du clavier",
-    "vol.hint": "L'heure et le volume partent dans le même message : chaque mise à jour du volume remet aussi l'heure à jour.",
+    "vol.hint": "En direct, le volume est envoyé dès qu'il ne bouge plus (1,5 s) pour ne pas gêner le clavier pendant que tu tournes la molette. Chaque envoi remet aussi l'heure à jour.",
     "vol.live": "En direct", "vol.off": "Désactivé",
     "app.title": "Application",
     "app.autostart": "Lancer au démarrage de Windows", "app.autostartHint": "Démarre discrètement près de l'horloge Windows",
@@ -449,7 +449,7 @@ const I18N = {
     "clock.onConnect": "When the keyboard connects",
     "clock.onConnectHint": "Sets the clock as soon as the keyboard is plugged in or turned on",
     "vol.title": "Volume on the keyboard screen",
-    "vol.hint": "Clock and volume travel in the same message: every volume update also refreshes the clock.",
+    "vol.hint": "Live sends the volume once it stops changing (1.5 s), so the keyboard isn't disturbed while you turn the knob. Every update also refreshes the clock.",
     "vol.live": "Live", "vol.off": "Off",
     "app.title": "App",
     "app.autostart": "Start with Windows", "app.autostartHint": "Starts quietly next to the Windows clock",
@@ -527,7 +527,13 @@ $$("nav button").forEach(b => b.onclick = () => {
   $$(".tab").forEach(x => x.classList.toggle("active", x.id === "tab-" + b.dataset.tab));
   if (b.dataset.tab !== "clock" && !kb && canTalk()) loadKeyboard();
 });
-$$("#lang button").forEach(b => b.onclick = () => { if (b.dataset.v !== L) { L = b.dataset.v; build(); call("setLanguage", L); } });
+$$("#lang button").forEach(b => b.onclick = () => {
+  if (b.dataset.v === L) return;
+  L = b.dataset.v;
+  state.language = L; // sinon l'état précédent ("fr") ramènerait aussitôt l'ancienne langue
+  build();
+  call("setLanguage", L);
+});
 [["#optConnect", "syncOnConnect"], ["#optAutostart", "autostart"], ["#optNotif", "notifications"]].forEach(([sel, key]) => {
   $(sel).onchange = e => call("setOption", key, e.target.checked).catch(err => { e.target.checked = !e.target.checked; toast(String(err), true); });
 });

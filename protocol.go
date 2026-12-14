@@ -58,18 +58,41 @@ func buildPayload(t time.Time, volume int) []byte {
 // wiredPacket : feature report filaire (size = taille totale, ID inclus).
 // dataLen est la longueur annoncée (pour une requête de lecture, la taille attendue).
 func wiredPacket(cmd byte, payload []byte, dataLen, size int) []byte {
+	return wiredPacketN(cmd, payload, dataLen, size, 1, 0)
+}
+
+func wiredPacketN(cmd byte, payload []byte, dataLen, size, n, idx int) []byte {
 	if size < 8+len(payload) {
 		size = 8 + len(payload)
 	}
 	b := make([]byte, size)
 	b[0] = wiredReportID
 	b[1] = cmd
-	b[4] = 1 // nombre de paquets
-	b[5] = 0 // index
+	b[4] = byte(n)   // nombre de paquets
+	b[5] = byte(idx) // index
 	b[6] = byte(dataLen)
 	b[7] = byte(dataLen >> 8)
 	copy(b[8:], payload)
 	return b
+}
+
+// wiredPackets découpe une commande filaire quand elle ne tient pas dans un seul rapport
+// (interfaces à 65 octets : 57 octets utiles par paquet).
+func wiredPackets(cmd byte, payload []byte, size int) [][]byte {
+	room := size - 8
+	if room <= 0 {
+		return nil
+	}
+	if len(payload) <= room {
+		return [][]byte{wiredPacket(cmd, payload, len(payload), size)}
+	}
+	n := (len(payload) + room - 1) / room
+	out := make([][]byte, 0, n)
+	for i := 0; i < n; i++ {
+		part := payload[i*room : min((i+1)*room, len(payload))]
+		out = append(out, wiredPacketN(cmd, part, len(part), size, n, i))
+	}
+	return out
 }
 
 // wirelessPackets découpe une commande en output reports de 20 octets (14 octets utiles).

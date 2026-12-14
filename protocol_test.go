@@ -52,3 +52,13 @@ func TestProfileRoundTrip(t *testing.T) {
 		t.Fatalf("éteint : %+v", off)
 	}
 }
+
+func TestWiredChunks(t *testing.T) {
+	if got := wiredPackets(0x04, make([]byte, 128), 520); len(got) != 1 || len(got[0]) != 520 || got[0][6] != 128 {
+		t.Fatal("520 octets : un seul paquet attendu")
+	}
+	pk := wiredPackets(0x04, make([]byte, 128), 65)
+	if len(pk) != 3 || len(pk[0]) != 65 || pk[0][4] != 3 || pk[2][5] != 2 || pk[2][6] != 128-2*57 {
+		t.Fatalf("65 octets : découpage incorrect (%d paquets)", len(pk))
+	}
+}

@@ -19,7 +19,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const appVersion = "1.2.1"
+const appVersion = "1.2.2"
 const appTitle = "M87 Control"
 
 //go:embed ui.html
@@ -499,19 +499,35 @@ func (a *App) clockLoop() {
 
 // volumeLoop : met à jour le volume affiché (en direct ou à intervalle).
 // L'heure et le volume partent dans le même message, donc chaque envoi remet aussi l'heure.
+//
+// En direct, on n'envoie qu'une fois le volume stable : chaque message occupe le clavier un
+// instant, et envoyer à chaque cran de la molette lui faisait rater des frappes.
 func (a *App) volumeLoop() {
+	const settle = 1500 * time.Millisecond // le volume doit être stable depuis ce délai
+	const minGap = 3 * time.Second         // écart minimal entre deux envois
+	pending, pendingSince := -1, time.Time{}
 	for {
-		time.Sleep(700 * time.Millisecond)
+		time.Sleep(500 * time.Millisecond)
 		a.mu.Lock()
 		mode, conn, lastVol, lastTry, last := a.cfg.VolumeMode, a.conn, a.lastVol, a.lastVolTry, a.lastSync
 		a.mu.Unlock()
 		if mode == 0 || !conn.CanSend() {
+			pending = -1
 			continue
 		}
 		if mode == -1 {
 			vol, ok := systemVolume()
-			if ok && vol != lastVol && vol != lastTry {
+			if !ok || vol == lastVol || vol == lastTry {
+				pending = -1
+				continue
+			}
+			if vol != pending {
+				pending, pendingSince = vol, time.Now()
+				continue
+			}
+			if time.Since(pendingSince) >= settle && time.Since(last) >= minGap {
 				a.sendScreen("volume")
+				pending = -1
 			}
 			continue
 		}

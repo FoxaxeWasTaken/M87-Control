@@ -406,10 +406,10 @@ func linksFor(conn Connection, targets []HIDInfo) []link {
 	for _, i := range targets {
 		switch conn {
 		case ConnCable:
-			for _, s := range uniqueSizes(int(i.FeatLen), 520, 65) {
-				if i.FeatLen > 0 && s >= 8+payloadSize {
-					out = append(out, link{conn, i, true, s})
-				}
+			// On n'utilise que la taille déclarée par l'interface : un rapport trop long
+			// serait tronqué sans erreur.
+			if int(i.FeatLen) >= 8+payloadSize {
+				out = append(out, link{conn, i, true, int(i.FeatLen)})
 			}
 		case ConnDongle:
 			if i.UsagePage >= 0xFF00 && (i.OutLen == 0 || i.OutLen >= dongleSize) {
@@ -497,10 +497,19 @@ func (l link) send(cmd byte, payload []byte) error {
 
 func (l link) sendOn(d *device, cmd byte, payload []byte) error {
 	if l.wired {
-		if 8+len(payload) > l.size {
+		pkts := wiredPackets(cmd, payload, l.size)
+		if pkts == nil {
 			return errRejected
 		}
-		return d.setFeature(wiredPacket(cmd, payload, len(payload), l.size))
+		for i, p := range pkts {
+			if err := d.setFeature(p); err != nil {
+				return err
+			}
+			if i < len(pkts)-1 {
+				time.Sleep(6 * time.Millisecond)
+			}
+		}
+		return nil
 	}
 	pkts := wirelessPackets(cmd, payload, l.size)
 	for i, p := range pkts {
@@ -522,21 +531,39 @@ func (l link) query(cmd byte, n int) ([]byte, error) {
 	}
 	defer d.Close()
 	if l.wired {
-		if l.size < 8+n {
-			return nil, errRejected
-		}
 		if err := d.setFeature(wiredPacket(cmd, nil, n, l.size)); err != nil {
 			return nil, err
 		}
-		resp := make([]byte, l.size)
-		resp[0] = wiredReportID
-		if err := d.getFeature(resp); err != nil {
-			return nil, err
+		// La réponse arrive en un ou plusieurs rapports (index en octet 5, longueur en 6-7).
+		chunks := map[int][]byte{}
+		total := 0
+		for tries := 0; total < n && tries < n/max(l.size-8, 1)+4; tries++ {
+			resp := make([]byte, l.size)
+			resp[0] = wiredReportID
+			if err := d.getFeature(resp); err != nil {
+				return nil, err
+			}
+			if resp[1] != cmd {
+				return nil, errNoReply
+			}
+			dl := int(resp[6]) | int(resp[7])<<8
+			if dl <= 0 || dl > l.size-8 {
+				dl = min(n, l.size-8)
+			}
+			idx := int(resp[5])
+			if _, seen := chunks[idx]; !seen {
+				chunks[idx] = append([]byte(nil), resp[8:8+dl]...)
+				total += dl
+			}
 		}
-		if resp[1] != cmd {
+		var out []byte
+		for i := 0; i < len(chunks); i++ {
+			out = append(out, chunks[i]...)
+		}
+		if len(out) < n {
 			return nil, errNoReply
 		}
-		return resp[8 : 8+n], nil
+		return out[:n], nil
 	}
 
 	// Sans fil : le même handle (ouvert avant l'envoi) reçoit la réponse en plusieurs morceaux.
@@ -693,6 +720,7 @@ func applyLighting(want Lighting) (Connection, error) {
 			}
 		}
 		if err := l.send(l.cmds().setLED, patchProfile(prof, want)); err != nil {
+			logf("écriture profil refusée via %s (feat %d, out %d) : %v", l.id(), l.info.FeatLen, l.info.OutLen, err)
 			return err
 		}
 		logf("réglages appliqués (%s, %s) : %+v", l.conn.Key(), l.id(), want)
