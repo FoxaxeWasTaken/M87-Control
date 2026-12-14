@@ -234,6 +234,15 @@
   .drop.has .empty { display: none; }
   .scr-meta { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
   .scr-meta span { flex: 1; color: var(--muted); font-size: 12px; }
+  .badge {
+    position: absolute; top: 10px; left: 10px; z-index: 1; padding: 4px 10px; border-radius: 999px;
+    font-size: 11px; font-weight: 700; letter-spacing: .3px; background: rgba(10,10,11,.78); backdrop-filter: blur(4px);
+    border: 1px solid var(--gold); color: var(--gold-2);
+  }
+  .badge.new { border-color: var(--red-2); color: #ffb3bf; }
+  .btn-icon { width: 38px; padding: 0; }
+  .btn-icon svg { width: 17px; height: 17px; }
+  .actions .grow { flex: 1; }
   .bar { height: 8px; border-radius: 8px; background: #26262b; overflow: hidden; margin: 4px 0 8px; }
   .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--red), var(--gold)); transition: width .2s; }
   .progress-txt { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
@@ -352,6 +361,7 @@
     <div class="card">
       <h2 data-i18n="scr.title"></h2>
       <div class="drop" id="drop">
+        <span class="badge hidden" id="scrBadge"></span>
         <canvas id="preview" width="240" height="135"></canvas>
         <div class="empty">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>
@@ -360,6 +370,7 @@
       </div>
       <div class="scr-meta">
         <span id="scrInfo"></span>
+        <button class="btn btn-ghost hidden" id="exportBtn" data-i18n="scr.export"></button>
         <button class="btn btn-ghost" id="pickBtn" data-i18n="scr.pick"></button>
         <input type="file" id="file" accept="image/gif,image/png,image/jpeg,image/webp,image/bmp" hidden>
       </div>
@@ -408,6 +419,8 @@
         </div>
       </div>
       <div class="actions">
+        <button class="btn btn-ghost btn-icon refresh" data-i18n-title="btn.refresh"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 1.8v2.9h-2.9"/></svg></button>
+        <span class="grow"></span>
         <button class="btn btn-ghost discard hidden" data-i18n="btn.discard"></button>
         <button class="btn btn-primary apply" data-i18n="btn.apply"></button>
       </div>
@@ -443,7 +456,9 @@
       </div>
     </div>
     <div class="actions kb-actions">
-      <button class="btn btn-ghost discard hidden" data-i18n="btn.discard"></button>
+      <button class="btn btn-ghost btn-icon refresh" data-i18n-title="btn.refresh"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 1.8v2.9h-2.9"/></svg></button>
+        <span class="grow"></span>
+        <button class="btn btn-ghost discard hidden" data-i18n="btn.discard"></button>
       <button class="btn btn-primary apply" data-i18n="btn.apply"></button>
     </div>
   </section>
@@ -511,6 +526,9 @@ const I18N = {
     "scr.progress": "Image {f} sur {n}", "scr.cableOnly": "L'envoi d'image nécessite le câble USB (limite du clavier).",
     "scr.decodeErr": "Impossible de lire ce fichier", "scr.done": "Image envoyée au clavier",
     "scr.keep": "Ne débranche pas le clavier pendant l'envoi.",
+    "scr.export": "Exporter", "scr.onScreen": "Sur l'écran", "scr.notSent": "Pas encore envoyé",
+    "scr.sentInfo": "{name} · {n} image(s) · envoyé {when}", "scr.when": "le {d} à {h}",
+    "btn.refresh": "Relire les réglages du clavier",
     min: "min", h: "h", colon: " : ",
   },
   en: {
@@ -562,6 +580,9 @@ const I18N = {
     "scr.progress": "Frame {f} of {n}", "scr.cableOnly": "Sending an image requires the USB cable (keyboard limitation).",
     "scr.decodeErr": "Unable to read this file", "scr.done": "Image sent to the keyboard",
     "scr.keep": "Don't unplug the keyboard during the upload.",
+    "scr.export": "Export", "scr.onScreen": "On screen", "scr.notSent": "Not sent yet",
+    "scr.sentInfo": "{name} · {n} frame(s) · sent {when}", "scr.when": "on {d} at {h}",
+    "btn.refresh": "Reload settings from the keyboard",
     min: "min", h: "h", colon: ": ",
   },
 };
@@ -583,6 +604,7 @@ const dur = m => m < 60 ? `${m} ${t("min")}` : `${m / 60} ${t("h")}`;
 function build() {
   document.documentElement.lang = L;
   $$("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
+  $$("[data-i18n-title]").forEach(el => el.title = t(el.dataset.i18nTitle));
   $$("#lang button").forEach(b => b.classList.toggle("on", b.dataset.v === L));
 
   $("#intervals").innerHTML = INTERVALS.map(v => `<button class="chip" data-v="${v}">${dur(v)}</button>`).join("");
@@ -629,6 +651,7 @@ $("#bright").oninput = e => edit({ brightness: +e.target.value });
 $("#speed").oninput = e => edit({ speed: +e.target.value });
 $$("#debounce .chip").forEach(b => b.onclick = () => edit({ debounce: +b.dataset.v }));
 $$(".discard").forEach(b => b.onclick = () => { kb = { ...kbSaved }; renderKb(); });
+$$(".refresh").forEach(b => b.onclick = () => loadKeyboard());
 $$(".apply").forEach(b => b.onclick = sendSettings);
 
 /* ---------- horloge en direct ---------- */
@@ -663,9 +686,7 @@ window.app = {
     $("#optNotif").checked = s.notifications;
     setSyncing(s.syncing);
 
-    const dot = s.lastSync ? `<span class="${s.lastError ? "ko" : "ok"}">●</span>` : "";
-    const vol = s.volume >= 0 && s.volumeMode !== 0 ? `<div class="vol">${t("volume")}${t("colon")}<b>${s.volume} %</b></div>` : "";
-    $("#last").innerHTML = `<div>${dot}${t("lastSync")}${t("colon")}<b>${s.lastSync || t("never")}</b></div>${vol}`;
+    renderLast();
 
     let notice = "", cls = "warn";
     if (s.conn === "none") { notice = t("n.none"); cls = "err"; }
@@ -698,7 +719,15 @@ window.app = {
   },
   toast(msg, err) { toast(msg, err); },
   synced() { setSyncing(false); },
+  volume(v) { state.volume = v; const el = $("#volVal"); if (el) el.textContent = v + " %"; else renderLast(); },
 };
+
+function renderLast() {
+  const s = state;
+  const dot = s.lastSync ? `<span class="${s.lastError ? "ko" : "ok"}">●</span>` : "";
+  const vol = s.volume >= 0 && s.volumeMode !== 0 ? `<div class="vol">${t("volume")}${t("colon")}<b id="volVal">${s.volume} %</b></div>` : "";
+  $("#last").innerHTML = `<div>${dot}${t("lastSync")}${t("colon")}<b>${s.lastSync || t("never")}</b></div>${vol}`;
+}
 
 function defaultKb() { return { effect: 1, brightness: 5, speed: 2, color: 7, custom: "", debounce: 4, sleep: 10 }; }
 
@@ -732,8 +761,10 @@ function renderKb() {
   const locked = !canTalk() || !kb;
   $("#lightBody").classList.toggle("locked", locked);
   $("#kbBody").classList.toggle("locked", locked);
-  $$("#tab-light .actions, #tab-keyboard .actions").forEach(x => x.classList.toggle("locked", locked));
+  $$("#tab-light .actions, #tab-keyboard .actions").forEach(x => x.classList.toggle("locked", !canTalk()));
+  $$(".apply").forEach(b => { if (!b.querySelector(".spin")) b.disabled = locked; });
   $$(".discard").forEach(b => b.classList.toggle("hidden", !dirty()));
+  $$(".refresh").forEach(b => { b.disabled = !canTalk() || kbLoading; b.querySelector("svg").classList.toggle("spin", kbLoading); });
   if (!kb) return;
 
   setOn("#effects", kb.effect);
@@ -788,6 +819,7 @@ $("#drop").addEventListener("drop", e => {
 });
 $$("#fitModes .chip").forEach(b => b.onclick = () => { fitMode = b.dataset.v; renderScreen(); if (media) playPreview(); });
 $("#sendScr").onclick = sendScreenImage;
+$("#exportBtn").onclick = () => call("exportScreen");
 $("#cancelUp").onclick = () => call("cancelUpload");
 // empêche la fenêtre d'ouvrir un fichier déposé à côté de la zone
 window.addEventListener("dragover", e => e.preventDefault());
@@ -799,6 +831,7 @@ async function decodeMedia(file) {
   if ("ImageDecoder" in window && await ImageDecoder.isTypeSupported(type)) {
     const dec = new ImageDecoder({ data: buf, type });
     await dec.tracks.ready;
+    await dec.completed; // sans ça, frameCount peut valoir 1 tant que le GIF n'est pas entièrement analysé
     const total = dec.tracks.selectedTrack.frameCount || 1;
     const n = Math.min(total, 100), bitmaps = [], delays = [];
     for (let i = 0; i < n; i++) {
@@ -814,10 +847,20 @@ async function decodeMedia(file) {
   return { bitmaps: [await createImageBitmap(new Blob([buf], { type }))], delays: [100], total: 1 };
 }
 
-async function loadMedia(file) {
+function b64FromBuffer(buf) {
+  const u8 = new Uint8Array(buf); let bin = "";
+  for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+let screenInfo = null; // image actuellement sur l'écran (dernier envoi réussi)
+
+async function loadMedia(file, fromScreen) {
   try {
     media = await decodeMedia(file);
     media.delay = Math.max(20, Math.round(media.delays.reduce((a, b) => a + b, 0) / media.delays.length));
+    media.file = file;
+    media.onScreen = !!fromScreen;
   } catch (err) {
     media = null;
     toast(t("scr.decodeErr"), true);
@@ -873,7 +916,25 @@ function sendScreenImage() {
   uploading = true;
   app.uploadProgress(0, media.bitmaps.length * 127);
   renderScreen();
-  call("uploadScreen", encodeFrames(), media.delay);
+  media.file.arrayBuffer().then(buf => {
+    media.sentFit = fitMode;
+    call("uploadScreen", encodeFrames(), media.delay,
+      { name: media.file.name || "image.gif", type: media.file.type || "image/gif", fit: fitMode, data: b64FromBuffer(buf) });
+  });
+}
+
+// Recharge l'image mémorisée (celle qui est sur l'écran) quand la fenêtre s'ouvre.
+async function loadScreenInfo() {
+  const info = await call("getScreen");
+  if (!info || !info.data) return;
+  screenInfo = info;
+  if (media && !media.onScreen) { renderScreen(); return; } // ne pas écraser un fichier en cours de préparation
+  const bin = atob(info.data), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  fitMode = info.fit || "fill";
+  await loadMedia(new File([u8], info.name, { type: info.type || "image/gif" }), true);
+  if (media) media.sentFit = fitMode;
+  renderScreen();
 }
 
 Object.assign(window.app, {
@@ -885,6 +946,10 @@ Object.assign(window.app, {
   },
   uploaded(res) {
     uploading = false;
+    if (res.ok && media) {
+      media.onScreen = true;
+      screenInfo = { name: media.file.name, frames: media.bitmaps.length, delay: media.delay, fit: fitMode, sentAt: new Date().toISOString() };
+    }
     renderScreen();
     if (res.ok) toast(t("scr.done")); else toast(res.error, true);
   },
@@ -893,9 +958,22 @@ Object.assign(window.app, {
 function renderScreen() {
   setOn("#fitModes", fitMode);
   $("#drop").classList.toggle("has", !!media);
-  $("#scrInfo").textContent = media
-    ? t("scr.info", { n: media.bitmaps.length, d: media.delay }) + (media.total > 100 ? t("scr.limited", { t: media.total }) : "")
-    : "";
+  const sent = media && media.onScreen && media.sentFit === fitMode;
+  if (sent && screenInfo) {
+    const d = new Date(screenInfo.sentAt), p = n => String(n).padStart(2, "0");
+    const when = t("scr.when", { d: `${p(d.getDate())}/${p(d.getMonth() + 1)}`, h: `${p(d.getHours())}:${p(d.getMinutes())}` });
+    $("#scrInfo").textContent = t("scr.sentInfo", { name: screenInfo.name, n: screenInfo.frames, when });
+  } else {
+    $("#scrInfo").textContent = media
+      ? t("scr.info", { n: media.bitmaps.length, d: media.delay }) + (media.total > 100 ? t("scr.limited", { t: media.total }) : "")
+      : "";
+  }
+  const badge = $("#scrBadge");
+  badge.classList.toggle("hidden", !media);
+  badge.classList.toggle("new", !sent);
+  badge.textContent = sent ? t("scr.onScreen") : t("scr.notSent");
+  $("#exportBtn").classList.toggle("hidden", !screenInfo);
+  $("#exportBtn").disabled = uploading;
   const cable = state.conn === "cable";
   const msg = uploading ? t("scr.keep") : cable ? "" : t("scr.cableOnly");
   const n = $("#screenNotice");
@@ -916,6 +994,7 @@ document.addEventListener("keydown", e => {
 
 build();
 call("getState").then(s => s && app.state(s));
+loadScreenInfo();
 </script>
 </body>
 </html>

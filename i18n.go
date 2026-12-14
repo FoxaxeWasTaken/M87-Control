@@ -40,6 +40,10 @@ var texts = map[string][2]string{ // {fr, en}
 	"err.cableOnly": {"l'envoi d'image n'est possible qu'en câble USB", "images can only be sent over the USB cable"},
 	"err.cancelled": {"envoi annulé", "upload cancelled"},
 	"err.screenAck": {"l'écran du clavier n'a pas confirmé la réception, envoi interrompu", "the keyboard screen did not acknowledge the data, upload stopped"},
+	"export.title":  {"Exporter l'image de l'écran", "Export the screen image"},
+	"export.all":    {"Tous les fichiers", "All files"},
+	"export.done":   {"Image exportée : %s", "Image exported: %s"},
+	"export.none":   {"Aucune image envoyée depuis M87 Control pour l'instant", "No image sent from M87 Control yet"},
 	"err.autostart": {"impossible de modifier le démarrage automatique : %v", "unable to change startup setting: %v"},
 
 	"tray.status": {"Clavier : %s", "Keyboard: %s"},

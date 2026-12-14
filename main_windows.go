@@ -21,7 +21,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const appVersion = "1.3.0"
+const appVersion = "1.4.0"
 const appTitle = "M87 Control"
 
 //go:embed ui.html
@@ -47,6 +47,7 @@ type App struct {
 	lastSync   time.Time // dernier envoi réussi (heure + volume)
 	lastVol    int       // dernier volume envoyé avec succès
 	lastVolTry int       // dernier volume tenté (évite de réessayer en boucle)
+	liveVol    int       // volume Windows actuel (affichage instantané dans la fenêtre)
 	lastErr    error
 	syncing    bool
 	btWorks    bool
@@ -85,7 +86,7 @@ func main() {
 		}
 	}
 
-	app := &App{cfg: loadConfig(), resetTimer: make(chan struct{}, 1), lastVol: -1, lastVolTry: -1}
+	app := &App{cfg: loadConfig(), resetTimer: make(chan struct{}, 1), lastVol: -1, lastVolTry: -1, liveVol: -1}
 	setLang(app.cfg.Language)
 	logf("démarrage v%s (caché=%v)", appVersion, startHidden)
 	if autostartEnabled() {
@@ -102,6 +103,7 @@ func main() {
 		app.sendScreen("auto")
 		go app.watchLoop()
 		go app.volumeLoop()
+		go app.liveVolumeLoop()
 		app.clockLoop()
 	}()
 	if !startHidden {
@@ -390,6 +392,7 @@ func (a *App) bind(wv webview2.WebView) {
 		a.mu.Lock()
 		a.lastVolTry = -1
 		a.mu.Unlock()
+		go a.refresh()
 	})
 
 	wv.Bind("setLanguage", func(l string) {
@@ -449,7 +452,7 @@ func (a *App) bind(wv webview2.WebView) {
 	})
 
 	// Image / GIF : l'interface décode et redimensionne, Go envoie les images RGB565.
-	wv.Bind("uploadScreen", func(frames []string, delayMs int) {
+	wv.Bind("uploadScreen", func(frames []string, delayMs int, meta ScreenMeta) {
 		if !a.uploading.CompareAndSwap(false, true) {
 			return
 		}
@@ -476,6 +479,11 @@ func (a *App) bind(wv webview2.WebView) {
 				}
 			}, a.cancelUpload.Load)
 			res := kbResult{OK: err == nil}
+			if err == nil {
+				if e := saveScreen(meta, len(raw), delayMs); e != nil {
+					logf("mémorisation de l'image : %v", e)
+				}
+			}
 			if err != nil {
 				res.Error = capitalize(err.Error())
 				logf("envoi écran : %v", err)
@@ -487,6 +495,21 @@ func (a *App) bind(wv webview2.WebView) {
 	})
 
 	wv.Bind("cancelUpload", func() { a.cancelUpload.Store(true) })
+
+	// Image actuellement sur l'écran (dernier envoi réussi), avec le fichier d'origine.
+	wv.Bind("getScreen", func() *ScreenInfo { return loadScreen(true) })
+
+	wv.Bind("exportScreen", func() {
+		path, err := exportScreen(uintptr(wv.Window()))
+		switch {
+		case err != nil && os.IsNotExist(err):
+			a.eval(jsCall("toast", tr("export.none"), true))
+		case err != nil:
+			a.eval(jsCall("toast", err.Error(), true))
+		case path != "":
+			a.eval(jsCall("toast", tr("export.done", filepath.Base(path)), false))
+		}
+	})
 
 	wv.Bind("copyDiagnostic", func() {
 		go func() {
@@ -576,6 +599,38 @@ func (a *App) volumeLoop() {
 		}
 		if time.Since(last) >= time.Duration(mode)*time.Minute {
 			a.sendScreen("volume")
+		}
+	}
+}
+
+// shownVolume : volume à afficher (a.mu verrouillé). En direct, le volume Windows actuel,
+// sinon le dernier volume réellement envoyé au clavier.
+func (a *App) shownVolume() int {
+	if a.cfg.VolumeMode == -1 && a.liveVol >= 0 {
+		return a.liveVol
+	}
+	return a.lastVol
+}
+
+// liveVolumeLoop : met à jour le volume dans la fenêtre dès qu'il change (lecture toutes les 150 ms).
+// Le clavier, lui, reçoit le volume via volumeLoop une fois la molette relâchée.
+func (a *App) liveVolumeLoop() {
+	for {
+		time.Sleep(150 * time.Millisecond)
+		if !a.windowOpen() {
+			continue
+		}
+		vol, ok := systemVolume()
+		if !ok {
+			continue
+		}
+		a.mu.Lock()
+		changed := vol != a.liveVol
+		a.liveVol = vol
+		show := a.shownVolume()
+		a.mu.Unlock()
+		if changed {
+			a.eval(jsCall("volume", show))
 		}
 	}
 }
@@ -703,7 +758,7 @@ func (a *App) uiState() UIState {
 		ConnLabel:     a.conn.String(),
 		Interval:      a.cfg.IntervalMinutes,
 		VolumeMode:    a.cfg.VolumeMode,
-		Volume:        a.lastVol,
+		Volume:        a.shownVolume(),
 		SyncOnConnect: a.cfg.SyncOnConnect,
 		Notifications: a.cfg.Notifications,
 		Autostart:     autostart,

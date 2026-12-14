@@ -32,8 +32,8 @@ The RK M87's little screen shows the time and the system volume, but its clock d
 ## Features
 
 - **Clock sync**: sends the PC's time to the keyboard on a schedule (1 min → 24 h), as soon as the keyboard is plugged in or woken up, or on demand. The time is sent on the exact second boundary.
-- **Volume on the screen**: mirrors the Windows master volume (and mute) live, or every 1 / 5 / 15 min.
-- **Custom screen image**: drop any animated GIF or picture (up to 100 frames), choose fill / fit / stretch, preview it, and send it to the 240 × 135 screen over the USB cable, with progress and cancel.
+- **Volume on the screen**: mirrors the Windows master volume (and mute) live, or every 1 / 5 / 15 min. The app shows the volume instantly; the keyboard gets it once the knob is released.
+- **Custom screen image**: drop any animated GIF or picture (up to 100 frames), choose fill / fit / stretch, preview it, and send it to the 240 × 135 screen over the USB cable, with progress and cancel. The last image sent is remembered (the keyboard can't be read back) and can be exported.
 - **Lighting** *(beta)*: 17 built-in effects, 7 preset colors, multicolor or any custom color, brightness and speed.
 - **Keyboard settings** *(beta)*: key debounce (Gaming 1 ms / Office 4 ms) and wireless sleep delay.
 - **Connection status**: USB cable, 2.4 GHz dongle, Bluetooth, or *dongle plugged in but keyboard off/asleep*.
@@ -97,6 +97,7 @@ This produces `M87Control.exe` and `M87-Control-Setup.exe`.
 | `main_windows.go` | Tray icon, schedulers, WebView2 window and JS bindings |
 | `ui.html` | The whole settings UI (HTML/CSS/JS, embedded in the exe) |
 | `i18n.go` | English/French strings for the tray, notifications and errors |
+| `screen_windows.go` | Remembers the last screen image and exports it (native Save dialog) |
 | `system_windows.go` | Windows volume (Core Audio), config, autostart, log |
 | `installer.nsi` | Per-user NSIS installer |
 
