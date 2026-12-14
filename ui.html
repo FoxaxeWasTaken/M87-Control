@@ -825,9 +825,103 @@ $("#cancelUp").onclick = () => call("cancelUpload");
 window.addEventListener("dragover", e => e.preventDefault());
 window.addEventListener("drop", e => e.preventDefault());
 
+
+/* ---------- décodeur GIF autonome ----------
+   ImageDecoder n'existe que dans un « contexte sécurisé », ce que n'est pas la page chargée
+   par l'appli : sans lui, seule la 1re image d'un GIF était lue. Ce décodeur ne dépend de rien. */
+function lzwDecode(minSize, data, count) {
+  const clear = 1 << minSize, eoi = clear + 1, out = new Uint8Array(count);
+  const prefix = new Uint16Array(4096), suffix = new Uint8Array(4096), stack = new Uint8Array(4097);
+  for (let i = 0; i < clear; i++) suffix[i] = i;
+  let size = minSize + 1, mask = (1 << size) - 1, next = eoi + 1;
+  let datum = 0, bits = 0, old = -1, first = 0, pos = 0, op = 0;
+  while (op < count) {
+    if (bits < size) { if (pos >= data.length) break; datum |= data[pos++] << bits; bits += 8; continue; }
+    let code = datum & mask; datum >>= size; bits -= size;
+    if (code === clear) { size = minSize + 1; mask = (1 << size) - 1; next = eoi + 1; old = -1; continue; }
+    if (code === eoi) break;
+    if (old === -1) { out[op++] = suffix[code]; old = first = code; continue; }
+    const inCode = code; let sp = 0;
+    if (code >= next) { stack[sp++] = first; code = old; }
+    while (code >= clear) { stack[sp++] = suffix[code]; code = prefix[code]; }
+    first = suffix[code]; stack[sp++] = first;
+    if (next < 4096) {
+      prefix[next] = old; suffix[next] = first; next++;
+      if ((next & mask) === 0 && next < 4096) { size++; mask = (1 << size) - 1; }
+    }
+    old = inCode;
+    while (sp > 0 && op < count) out[op++] = stack[--sp];
+  }
+  return out;
+}
+
+function decodeGifFrames(u8, max) {
+  if (String.fromCharCode(u8[0], u8[1], u8[2]) !== "GIF") throw new Error("not a GIF");
+  const W = u8[6] | (u8[7] << 8), H = u8[8] | (u8[9] << 8), packed = u8[10];
+  let p = 13, gct = null;
+  const readTable = n => { const t = u8.subarray(p, p + n * 3); p += n * 3; return t; };
+  if (packed & 0x80) gct = readTable(1 << ((packed & 7) + 1));
+  const canvas = new Uint8ClampedArray(W * H * 4);
+  const frames = [], delays = [];
+  let gce = { disposal: 0, transparent: -1, delay: 0 }, total = 0;
+  const subBlocks = () => { const parts = []; let len = 0; while (p < u8.length) { const n = u8[p++]; if (!n) break; parts.push(u8.subarray(p, p + n)); len += n; p += n; } const all = new Uint8Array(len); let o = 0; for (const b of parts) { all.set(b, o); o += b.length; } return all; };
+  while (p < u8.length) {
+    const b = u8[p++];
+    if (b === 0x3B) break; // fin
+    if (b === 0x21) { // extension
+      const label = u8[p++];
+      if (label === 0xF9) {
+        const f = u8[p + 1];
+        gce = { disposal: (f >> 2) & 7, transparent: (f & 1) ? u8[p + 4] : -1, delay: (u8[p + 2] | (u8[p + 3] << 8)) * 10 };
+        p += u8[p] + 1; subBlocks();
+      } else subBlocks();
+      continue;
+    }
+    if (b !== 0x2C) break; // octet inattendu : on s'arrête proprement
+    const left = u8[p] | (u8[p + 1] << 8), top = u8[p + 2] | (u8[p + 3] << 8);
+    const iw = u8[p + 4] | (u8[p + 5] << 8), ih = u8[p + 6] | (u8[p + 7] << 8), ip = u8[p + 8];
+    p += 9;
+    const pal = (ip & 0x80) ? readTable(1 << ((ip & 7) + 1)) : gct;
+    const minSize = u8[p++];
+    const idx = lzwDecode(minSize, subBlocks(), iw * ih);
+    total++;
+    if (frames.length >= max) { gce = { disposal: 0, transparent: -1, delay: 0 }; continue; }
+    const saved = gce.disposal === 3 ? canvas.slice() : null;
+    // lignes entrelacées : passes 0/8, 4/8, 2/4, 1/2
+    const rows = [];
+    if (ip & 0x40) { for (const [s0, st] of [[0, 8], [4, 8], [2, 4], [1, 2]]) for (let y = s0; y < ih; y += st) rows.push(y); }
+    for (let r = 0; r < ih; r++) {
+      const y = (ip & 0x40) ? rows[r] : r, cy = top + y;
+      if (cy >= H) continue;
+      for (let x = 0; x < iw; x++) {
+        const cx = left + x; if (cx >= W) continue;
+        const ci = idx[r * iw + x];
+        if (ci === gce.transparent || !pal) continue;
+        const o = (cy * W + cx) * 4;
+        canvas[o] = pal[ci * 3]; canvas[o + 1] = pal[ci * 3 + 1]; canvas[o + 2] = pal[ci * 3 + 2]; canvas[o + 3] = 255;
+      }
+    }
+    frames.push(new ImageData(canvas.slice(), W, H));
+    delays.push(gce.delay > 0 ? gce.delay : 100);
+    if (gce.disposal === 2) { // effacer la zone de l'image
+      for (let y = top; y < Math.min(H, top + ih); y++) canvas.fill(0, (y * W + left) * 4, (y * W + Math.min(W, left + iw)) * 4);
+    } else if (gce.disposal === 3 && saved) canvas.set(saved);
+    gce = { disposal: 0, transparent: -1, delay: 0 };
+  }
+  return { frames, delays, total };
+}
+
 async function decodeMedia(file) {
   const buf = await file.arrayBuffer();
   const type = file.type || "image/gif";
+  const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+  if (head[0] === 0x47 && head[1] === 0x49 && head[2] === 0x46) { // "GIF"
+    const g = decodeGifFrames(new Uint8Array(buf), 100);
+    if (g.frames.length) {
+      const bitmaps = await Promise.all(g.frames.map(f => createImageBitmap(f)));
+      return { bitmaps, delays: g.delays, total: g.total };
+    }
+  }
   if ("ImageDecoder" in window && await ImageDecoder.isTypeSupported(type)) {
     const dec = new ImageDecoder({ data: buf, type });
     await dec.tracks.ready;
