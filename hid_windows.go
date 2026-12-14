@@ -92,7 +92,8 @@ func (c Connection) Key() string {
 }
 
 // CanSend : peut-on envoyer des commandes au clavier dans ce mode ?
-func (c Connection) CanSend() bool { return c == ConnCable || c == ConnDongle || c == ConnBluetooth }
+// En Bluetooth, le M87 n'expose pas son canal de configuration : rien ne peut lui être envoyé.
+func (c Connection) CanSend() bool { return c == ConnCable || c == ConnDongle }
 
 // ------------------------------------------------------------------ énumération
 
@@ -248,9 +249,11 @@ type asyncOp struct {
 
 // device : handle ouvert en mode asynchrone sur une interface HID.
 type device struct {
-	path string
-	h    windows.Handle // handle asynchrone : lecture des réponses
-	ev   windows.Handle
+	path  string
+	h     windows.Handle // handle asynchrone : lecture des réponses
+	ev    windows.Handle
+	sh    windows.Handle // handle synchrone réutilisé pour les envois en rafale (image)
+	stuck bool           // un appel sur sh n'est jamais revenu : ne pas le fermer
 }
 
 func openDevice(path string) (*device, error) {
@@ -272,6 +275,46 @@ func openDevice(path string) (*device, error) {
 func (d *device) Close() {
 	windows.CloseHandle(d.h)
 	windows.CloseHandle(d.ev)
+	if d.sh != 0 && !d.stuck {
+		windows.CloseHandle(d.sh)
+	}
+}
+
+// setFeatureFast : comme setFeature, mais sur un handle ouvert une seule fois.
+// Pour l'image, rouvrir le clavier à chacun des milliers de morceaux coûtait cher.
+func (d *device) setFeatureFast(data []byte) error {
+	if d.stuck {
+		return errNoReply
+	}
+	if d.sh == 0 {
+		h, err := openHID(d.path, windows.GENERIC_READ|windows.GENERIC_WRITE, 0)
+		if err != nil {
+			return d.setFeature(data)
+		}
+		d.sh = h
+	}
+	buf := append([]byte(nil), data...)
+	done := make(chan error, 1)
+	go func() {
+		r, _, e := procHidDSetFeature.Call(uintptr(d.sh), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+		if r == 0 {
+			done <- e
+			return
+		}
+		done <- nil
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			logf("HID SetFeature refusé sur %s : %v", d.path, err)
+			return errRejected
+		}
+		return nil
+	case <-time.After(ioTimeout):
+		d.stuck = true
+		logf("HID SetFeature sans réponse sur %s", d.path)
+		return errNoReply
+	}
 }
 
 // finish attend la fin d'une opération lancée sur op ; l'annule au-delà du délai.
@@ -462,6 +505,9 @@ func withLink(fn func(l link) error) (Connection, error) {
 	conn, targets := detect(list)
 	if conn == ConnNone {
 		return conn, errNotFound
+	}
+	if conn == ConnBluetooth {
+		return conn, errBluetooth
 	}
 	links := linksFor(conn, targets)
 	if conn == ConnDongle && !awake(links) {
@@ -780,29 +826,29 @@ func drain(d *device, inLen int) {
 }
 
 // uploadScreen envoie des images RGB565 (240x135) à l'écran du clavier. Câble USB uniquement.
-func uploadScreen(frames [][]byte, delayMs int, progress func(done, total int), cancelled func() bool) error {
+func uploadScreen(frames [][]byte, delayMs int, progress func(done, total int), cancelled func() bool) (msPerChunk int, err error) {
 	if len(frames) == 0 {
-		return errRejected
+		return 0, errRejected
 	}
 	if len(frames) > screenMaxFrames {
 		frames = frames[:screenMaxFrames]
 	}
 	if !lockHID(10 * time.Second) {
-		return errBusy
+		return 0, errBusy
 	}
 	defer unlockHID()
 
 	list, err := enumerateHID()
 	if err != nil {
-		return tErr("err.enum")
+		return 0, tErr("err.enum")
 	}
 	conn, targets := detect(list)
 	switch conn {
 	case ConnNone:
-		return errNotFound
+		return 0, errNotFound
 	case ConnCable:
 	default:
-		return errCableOnly
+		return 0, errCableOnly
 	}
 
 	var last error = errRejected
@@ -810,73 +856,79 @@ func uploadScreen(frames [][]byte, delayMs int, progress func(done, total int), 
 		if l.size < screenReport || l.info.InLen == 0 {
 			continue
 		}
-		err := uploadOn(l, frames, delayMs, progress, cancelled)
+		ms, err := uploadOn(l, frames, delayMs, progress, cancelled)
 		if err == nil || errors.Is(err, errCancelled) {
 			if err == nil {
 				goodLink = l.id()
 			}
-			return err
+			return ms, err
 		}
 		last = err
 		if !errors.Is(err, errRejected) {
 			break // le bon lien a été trouvé mais l'envoi a échoué en cours de route
 		}
 	}
-	return last
+	return 0, last
 }
 
-func uploadOn(l link, frames [][]byte, delayMs int, progress func(done, total int), cancelled func() bool) error {
+func uploadOn(l link, frames [][]byte, delayMs int, progress func(done, total int), cancelled func() bool) (int, error) {
 	d, err := openDevice(l.info.Path)
 	if err != nil {
-		return errRejected
+		return 0, errRejected
 	}
 	defer d.Close()
 	inLen := int(l.info.InLen)
 	drain(d, inLen)
 
 	abort := func() {
-		d.setFeature(wiredPacket(cmdGifParam, gifParamPayload(gifAbort, 0, 100), 5, l.size))
+		d.setFeatureFast(wiredPacket(cmdGifParam, gifParamPayload(gifAbort, 0, 100), 5, l.size))
 		waitAck(d, inLen, time.Second)
 	}
 
 	// 1. début de l'envoi
-	if err := d.setFeature(wiredPacket(cmdGifParam, gifParamPayload(gifStart, len(frames), delayMs), 5, l.size)); err != nil {
-		return err
+	if err := d.setFeatureFast(wiredPacket(cmdGifParam, gifParamPayload(gifStart, len(frames), delayMs), 5, l.size)); err != nil {
+		return 0, err
 	}
 	if _, err := waitAck(d, inLen, 3*time.Second); err != nil {
 		logf("écran : pas d'accusé au démarrage via %s : %v", l.id(), err)
-		return errRejected // pas d'accusé : ce n'est sans doute pas la bonne interface
+		return 0, errRejected // pas d'accusé : ce n'est sans doute pas la bonne interface
 	}
 	logf("écran : envoi de %d image(s), %d ms, via %s", len(frames), delayMs, l.id())
 
 	// 2. les morceaux de 512 octets, chacun confirmé par l'écran
 	perFrame := (screenFrameSize + screenChunk - 1) / screenChunk
 	total, done := len(frames)*perFrame, 0
+	start := time.Now()
+	var sendTime, ackTime time.Duration
 	for fi, frame := range frames {
 		if len(frame) != screenFrameSize {
 			abort()
-			return errRejected
+			return 0, errRejected
 		}
 		for ci := 0; ci < perFrame; ci++ {
 			if cancelled() {
 				abort()
-				return errCancelled
+				return 0, errCancelled
 			}
 			part := frame[ci*screenChunk : min((ci+1)*screenChunk, len(frame))]
 			pkt := screenPagePacket(fi, ci, part)
 			ok := false
 			for try := 0; try < 3 && !ok; try++ {
-				if err := d.setFeature(pkt); err != nil {
+				t0 := time.Now()
+				if err := d.setFeatureFast(pkt); err != nil {
 					continue
 				}
+				t1 := time.Now()
 				if ack, err := waitAck(d, inLen, 2*time.Second); err == nil {
 					_, ok = isScreenAck(ack)
 				}
+				sendTime += t1.Sub(t0)
+				ackTime += time.Since(t1)
 			}
 			if !ok {
 				logf("écran : morceau %d de l'image %d non confirmé", ci, fi+1)
 				abort()
-				return errScreenAck
+				return 0, errScreenAck
 			}
 			done++
 			progress(done, total)
@@ -884,8 +936,11 @@ func uploadOn(l link, frames [][]byte, delayMs int, progress func(done, total in
 	}
 
 	// 3. fin de l'envoi
-	d.setFeature(wiredPacket(cmdGifParam, gifParamPayload(gifFinish, len(frames), delayMs), 5, l.size))
+	d.setFeatureFast(wiredPacket(cmdGifParam, gifParamPayload(gifFinish, len(frames), delayMs), 5, l.size))
 	waitAck(d, inLen, 3*time.Second)
-	logf("écran : envoi terminé")
-	return nil
+	ms := int(time.Since(start).Milliseconds()) / max(total, 1)
+	logf("écran : envoi terminé en %s (%d morceaux, %d ms/morceau : envoi %d ms, attente accusé %d ms)",
+		time.Since(start).Round(time.Second), total, ms,
+		sendTime.Milliseconds()/int64(max(total, 1)), ackTime.Milliseconds()/int64(max(total, 1)))
+	return ms, nil
 }

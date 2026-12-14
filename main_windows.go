@@ -21,7 +21,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const appVersion = "1.4.1"
+const appVersion = "1.5.0"
 const appTitle = "M87 Control"
 
 //go:embed ui.html
@@ -69,6 +69,7 @@ type UIState struct {
 	BTWorks       bool   `json:"btWorks"`
 	Language      string `json:"language"`
 	Version       string `json:"version"`
+	MsPerChunk    int    `json:"msPerChunk"` // vitesse mesurée lors du dernier envoi d'image
 }
 
 func main() {
@@ -183,7 +184,7 @@ func (a *App) retextTray() {
 	a.actSync.SetText(tr("tray.sync"))
 	a.actOpen.SetText(tr("tray.open"))
 	a.actQuit.SetText(tr("tray.quit"))
-	if (s.Conn == "cable" || s.Conn == "dongle" || s.Conn == "bluetooth") && s.LastError == "" {
+	if (s.Conn == "cable" || s.Conn == "dongle") && s.LastError == "" {
 		a.ni.SetIcon(a.iconOK)
 	} else {
 		a.ni.SetIcon(a.iconOff)
@@ -472,7 +473,7 @@ func (a *App) bind(wv webview2.WebView) {
 				delayMs = 100
 			}
 			lastPush := time.Time{}
-			err := uploadScreen(raw, delayMs, func(done, total int) {
+			ms, err := uploadScreen(raw, delayMs, func(done, total int) {
 				if done == total || time.Since(lastPush) > 150*time.Millisecond {
 					lastPush = time.Now()
 					a.eval(jsCall("uploadProgress", done, total))
@@ -482,6 +483,9 @@ func (a *App) bind(wv webview2.WebView) {
 			if err == nil {
 				if e := saveScreen(meta, len(raw), delayMs); e != nil {
 					logf("mémorisation de l'image : %v", e)
+				}
+				if ms > 0 {
+					a.updateConfig(func(c *Config) { c.ScreenMsPerChunk = ms }) // pour estimer les prochains envois
 				}
 			}
 			if err != nil {
@@ -766,11 +770,12 @@ func (a *App) uiState() UIState {
 		BTWorks:       a.btWorks,
 		Language:      lang(),
 		Version:       appVersion,
+		MsPerChunk:    a.cfg.ScreenMsPerChunk,
 	}
 	if !a.lastSync.IsZero() {
 		s.LastSync = formatWhen(a.lastSync)
 	}
-	if a.lastErr != nil && !errors.Is(a.lastErr, errNotFound) && !errors.Is(a.lastErr, errDongleOff) {
+	if a.lastErr != nil && !errors.Is(a.lastErr, errNotFound) && !errors.Is(a.lastErr, errDongleOff) && !errors.Is(a.lastErr, errBluetooth) {
 		s.LastError = capitalize(a.lastErr.Error()) + "."
 	}
 	return s

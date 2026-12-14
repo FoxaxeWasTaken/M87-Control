@@ -32,7 +32,7 @@ var texts = map[string][2]string{ // {fr, en}
 
 	"err.notFound":  {"clavier M87 non détecté", "M87 keyboard not detected"},
 	"err.dongleOff": {"le dongle est branché mais le clavier est éteint ou en veille", "the dongle is plugged in but the keyboard is off or asleep"},
-	"err.bluetooth": {"le clavier n'accepte pas cette commande en Bluetooth : utilise le câble USB", "the keyboard does not accept this command over Bluetooth: use the USB cable"},
+	"err.bluetooth": {"en Bluetooth, le clavier n'accepte aucune commande : utilise le câble USB ou le dongle", "over Bluetooth the keyboard accepts no commands: use the USB cable or the dongle"},
 	"err.rejected":  {"le clavier a été détecté mais n'a pas accepté la commande (le logiciel RK officiel est-il ouvert ?)", "the keyboard was found but rejected the command (is the official RK software running?)"},
 	"err.noReply":   {"le clavier n'a pas répondu (il est peut-être en veille : appuie sur une touche et réessaie)", "the keyboard did not answer (it may be asleep: press a key and try again)"},
 	"err.busy":      {"le clavier est occupé, réessaie dans un instant", "the keyboard is busy, try again in a moment"},

@@ -85,11 +85,12 @@ func systemVolume() (int, bool) {
 // ------------------------------------------------------------------ config
 
 type Config struct {
-	IntervalMinutes int    `json:"interval_minutes"` // heure : fréquence de resynchronisation
-	VolumeMode      int    `json:"volume_mode"`      // volume : -1 en direct, 0 désactivé, sinon minutes
-	SyncOnConnect   bool   `json:"sync_on_connect"`
-	Notifications   bool   `json:"notifications"`
-	Language        string `json:"language"` // "fr" ou "en"
+	IntervalMinutes  int    `json:"interval_minutes"` // heure : fréquence de resynchronisation
+	VolumeMode       int    `json:"volume_mode"`      // volume : -1 en direct, 0 désactivé, sinon minutes
+	SyncOnConnect    bool   `json:"sync_on_connect"`
+	Notifications    bool   `json:"notifications"`
+	Language         string `json:"language"`            // "fr" ou "en"
+	ScreenMsPerChunk int    `json:"screen_ms_per_chunk"` // vitesse mesurée du dernier envoi d'image
 }
 
 func defaultConfig() Config {

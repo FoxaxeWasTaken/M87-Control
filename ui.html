@@ -383,6 +383,15 @@
         <button class="chip" data-v="stretch"><b data-i18n="scr.stretch"></b><span data-i18n="scr.stretchHint"></span></button>
       </div>
     </div>
+    <div class="card">
+      <h2 data-i18n="scr.stepTitle"></h2>
+      <div class="chips c3" id="stepModes">
+        <button class="chip" data-v="1" data-i18n="scr.step1"></button>
+        <button class="chip" data-v="2" data-i18n="scr.step2"></button>
+        <button class="chip" data-v="3" data-i18n="scr.step3"></button>
+      </div>
+      <p class="hint" id="stepHint" style="margin-top:10px"></p>
+    </div>
     <div class="actions">
       <button class="btn btn-ghost hidden" id="cancelUp" data-i18n="scr.cancel"></button>
       <button class="btn btn-primary" id="sendScr" data-i18n="scr.send"></button>
@@ -489,7 +498,7 @@ const I18N = {
     "vol.hint": "En direct, le volume est envoyé dès qu'il ne bouge plus (1,5 s) pour ne pas gêner le clavier pendant que tu tournes la molette. Chaque envoi remet aussi l'heure à jour.",
     "vol.live": "En direct", "vol.off": "Désactivé",
     "app.title": "Application",
-    "app.autostart": "Lancer au démarrage de Windows", "app.autostartHint": "Démarre discrètement près de l'horloge Windows",
+    "app.autostart": "Lancer au démarrage de Windows", "app.autostartHint": "Démarre discrètement dans la zone de notification",
     "app.notif": "Me prévenir en cas d'échec", "app.notifHint": "Notification Windows si une remise à l'heure automatique échoue",
     "light.effect": "Effet", "light.color": "Couleur", "light.intensity": "Intensité",
     "light.brightness": "Luminosité", "light.speed": "Vitesse de l'effet", "light.slow": "Lent", "light.fast": "Rapide",
@@ -506,10 +515,10 @@ const I18N = {
     never2: "Jamais",
     "help.title": "Assistance", "help.diag": "Diagnostic", "help.diagHint": "Copie les infos techniques du clavier pour signaler un problème", "help.copy": "Copier",
     "btn.apply": "Appliquer", "btn.discard": "Annuler les modifications", sending: "Envoi…",
-    footer: "Fermer cette fenêtre laisse l'appli tourner près de l'horloge Windows.",
+    footer: "Fermer cette fenêtre réduit l'application dans la zone de notification.",
     "n.none": "Clavier non détecté. Branche-le avec le câble USB (ou le dongle 2.4 GHz).",
     "n.dongleOff": "Le dongle est branché mais le clavier est éteint ou en veille. Allume-le ou appuie sur une touche.",
-    "n.bt": "Bluetooth : fonctionnement à l'essai. Si rien ne change sur le clavier, branche le câble USB.",
+    "n.bt": "En Bluetooth, le clavier n'accepte aucune commande de l'appli (heure, volume, éclairage, image). Passe sur le câble USB ou le dongle 2.4 GHz.",
     "n.connect": "Branche ou allume le clavier pour modifier ses réglages.",
     "n.reading": "Lecture des réglages du clavier…",
     "n.readFail": "Réglages actuels illisibles ({e}). Les valeurs par défaut sont affichées ; tu peux quand même en appliquer de nouveaux.",
@@ -529,6 +538,10 @@ const I18N = {
     "scr.export": "Exporter", "scr.onScreen": "Sur l'écran", "scr.notSent": "Pas encore envoyé",
     "scr.sentInfo": "{name} · {n} image(s) · envoyé {when}", "scr.when": "le {d} à {h}",
     "btn.refresh": "Relire les réglages du clavier",
+    "scr.stepTitle": "Fluidité et durée d'envoi", "scr.step1": "Toutes les images", "scr.step2": "1 image sur 2", "scr.step3": "1 image sur 3",
+    "scr.stepHint": "{n} image(s) à envoyer · durée estimée {eta}. Le clavier confirme chaque morceau : c'est lui qui fixe la vitesse.",
+    "scr.stepHintSkip": " En sautant des images, l'animation garde la même durée mais devient moins fluide.",
+    "scr.eta": "≈ {m} min", "scr.etaS": "moins d'une minute", "scr.left": "{eta} restantes",
     min: "min", h: "h", colon: " : ",
   },
   en: {
@@ -543,7 +556,7 @@ const I18N = {
     "vol.hint": "Live sends the volume once it stops changing (1.5 s), so the keyboard isn't disturbed while you turn the knob. Every update also refreshes the clock.",
     "vol.live": "Live", "vol.off": "Off",
     "app.title": "App",
-    "app.autostart": "Start with Windows", "app.autostartHint": "Starts quietly next to the Windows clock",
+    "app.autostart": "Start with Windows", "app.autostartHint": "Starts quietly in the system tray",
     "app.notif": "Notify me on failure", "app.notifHint": "Windows notification if an automatic clock sync fails",
     "light.effect": "Effect", "light.color": "Color", "light.intensity": "Intensity",
     "light.brightness": "Brightness", "light.speed": "Effect speed", "light.slow": "Slow", "light.fast": "Fast",
@@ -560,10 +573,10 @@ const I18N = {
     never2: "Never",
     "help.title": "Support", "help.diag": "Diagnostics", "help.diagHint": "Copies the keyboard's technical info to report a problem", "help.copy": "Copy",
     "btn.apply": "Apply", "btn.discard": "Discard changes", sending: "Sending…",
-    footer: "Closing this window keeps the app running next to the Windows clock.",
+    footer: "Close this window to minimize the app to the system tray.",
     "n.none": "Keyboard not detected. Connect it with the USB cable (or the 2.4 GHz dongle).",
     "n.dongleOff": "The dongle is plugged in but the keyboard is off or asleep. Turn it on or press a key.",
-    "n.bt": "Bluetooth: experimental. If nothing changes on the keyboard, plug in the USB cable.",
+    "n.bt": "Over Bluetooth the keyboard accepts no commands from the app (clock, volume, lighting, image). Switch to the USB cable or the 2.4 GHz dongle.",
     "n.connect": "Connect or turn on the keyboard to change its settings.",
     "n.reading": "Reading the keyboard's settings…",
     "n.readFail": "Couldn't read the current settings ({e}). Defaults are shown; you can still apply new ones.",
@@ -583,6 +596,10 @@ const I18N = {
     "scr.export": "Export", "scr.onScreen": "On screen", "scr.notSent": "Not sent yet",
     "scr.sentInfo": "{name} · {n} frame(s) · sent {when}", "scr.when": "on {d} at {h}",
     "btn.refresh": "Reload settings from the keyboard",
+    "scr.stepTitle": "Smoothness and upload time", "scr.step1": "Every frame", "scr.step2": "Every 2nd frame", "scr.step3": "Every 3rd frame",
+    "scr.stepHint": "{n} frame(s) to send · estimated time {eta}. The keyboard acknowledges every chunk, so it sets the pace.",
+    "scr.stepHintSkip": " Skipping frames keeps the animation's length but makes it less smooth.",
+    "scr.eta": "≈ {m} min", "scr.etaS": "under a minute", "scr.left": "{eta} left",
     min: "min", h: "h", colon: ": ",
   },
 };
@@ -665,7 +682,7 @@ tick(); setInterval(tick, 250);
 
 function setOn(container, v) { $$(container + " > *").forEach(x => x.classList.toggle("on", String(x.dataset.v) === String(v))); }
 function setRange(el, v) { el.value = v; el.style.setProperty("--p", (v - el.min) / (el.max - el.min) * 100 + "%"); }
-function canTalk() { return ["cable", "dongle", "bluetooth"].includes(state.conn); }
+function canTalk() { return ["cable", "dongle"].includes(state.conn); }
 function edit(change) { if (!kb) return; Object.assign(kb, change); renderKb(); }
 function dirty() { return kb && kbSaved && JSON.stringify(pick(kb)) !== JSON.stringify(pick(kbSaved)); }
 function pick(k) { return { effect: k.effect, brightness: k.brightness, speed: k.speed, color: k.color, custom: k.color === 8 ? (k.custom || "") : "", debounce: k.debounce, sleep: k.sleep }; }
@@ -692,7 +709,7 @@ window.app = {
     if (s.conn === "none") { notice = t("n.none"); cls = "err"; }
     else if (s.conn === "dongleOff") notice = t("n.dongleOff");
     else if (s.lastError) { notice = s.lastError; cls = "err"; }
-    else if (s.conn === "bluetooth" && !s.btWorks) notice = t("n.bt");
+    else if (s.conn === "bluetooth") notice = t("n.bt");
     $("#clockNotice").className = "notice " + cls + (notice ? "" : " hidden");
     $("#clockNoticeText").textContent = notice;
 
@@ -752,10 +769,10 @@ function resetApply() { $$(".apply").forEach(b => { b.disabled = false; b.textCo
 function renderKb() {
   let msg = "", cls = "info";
   if (state.conn === "dongleOff") { msg = t("n.dongleOff"); cls = "warn"; }
+  else if (state.conn === "bluetooth") { msg = t("n.bt"); cls = "warn"; }
   else if (!canTalk()) { msg = t("n.connect"); cls = "err"; }
   else if (kbLoading && !kb) msg = t("n.reading");
   else if (kb && !kb.readOk) { msg = t("n.readFail", { e: kb.readError || "—" }); cls = "warn"; }
-  else if (state.conn === "bluetooth") { msg = t("n.bt"); cls = "warn"; }
   [$("#lightNotice"), $("#kbNotice")].forEach(n => { n.className = "notice " + cls + (msg ? "" : " hidden"); n.querySelector(".ntext").textContent = msg; });
 
   const locked = !canTalk() || !kb;
@@ -806,7 +823,21 @@ function toast(msg, err) {
 
 
 /* ---------- écran : image / GIF ---------- */
-let media = null, fitMode = "fill", previewTimer = null, uploading = false;
+let media = null, fitMode = "fill", frameStep = 1, previewTimer = null, uploading = false, uploadStart = 0;
+const CHUNKS_PER_FRAME = 127;
+
+// Images réellement envoyées : une sur frameStep, chacune affichée frameStep fois plus longtemps.
+function selection() {
+  const bitmaps = [], delays = [];
+  for (let i = 0; i < media.bitmaps.length; i += frameStep) {
+    bitmaps.push(media.bitmaps[i]);
+    let d = 0; for (let k = i; k < Math.min(i + frameStep, media.bitmaps.length); k++) d += media.delays[k];
+    delays.push(d);
+  }
+  const delay = Math.max(20, Math.round(delays.reduce((a, b) => a + b, 0) / delays.length));
+  return { bitmaps, delays, delay };
+}
+function fmtEta(ms) { const m = Math.round(ms / 60000); return m < 1 ? t("scr.etaS") : t("scr.eta", { m }); }
 
 $("#pickBtn").onclick = () => $("#file").click();
 $("#drop").onclick = () => { if (!uploading) $("#file").click(); };
@@ -818,6 +849,7 @@ $("#drop").addEventListener("drop", e => {
   if (!uploading && e.dataTransfer.files[0]) loadMedia(e.dataTransfer.files[0]);
 });
 $$("#fitModes .chip").forEach(b => b.onclick = () => { fitMode = b.dataset.v; renderScreen(); if (media) playPreview(); });
+$$("#stepModes .chip").forEach(b => b.onclick = () => { frameStep = +b.dataset.v; renderScreen(); if (media) playPreview(); });
 $("#sendScr").onclick = sendScreenImage;
 $("#exportBtn").onclick = () => call("exportScreen");
 $("#cancelUp").onclick = () => call("cancelUpload");
@@ -955,6 +987,7 @@ async function loadMedia(file, fromScreen) {
     media.delay = Math.max(20, Math.round(media.delays.reduce((a, b) => a + b, 0) / media.delays.length));
     media.file = file;
     media.onScreen = !!fromScreen;
+    if (!fromScreen) frameStep = 1;
   } catch (err) {
     media = null;
     toast(t("scr.decodeErr"), true);
@@ -977,22 +1010,22 @@ function drawFrame(ctx, bmp, mode) {
 
 function playPreview() {
   clearTimeout(previewTimer);
-  const ctx = $("#preview").getContext("2d");
+  const ctx = $("#preview").getContext("2d"), sel = selection();
   let i = 0;
   const step = () => {
-    drawFrame(ctx, media.bitmaps[i], fitMode);
-    const d = media.delays[i];
-    i = (i + 1) % media.bitmaps.length;
-    if (media.bitmaps.length > 1) previewTimer = setTimeout(step, Math.max(20, d));
+    drawFrame(ctx, sel.bitmaps[i], fitMode);
+    const d = sel.delays[i];
+    i = (i + 1) % sel.bitmaps.length;
+    if (sel.bitmaps.length > 1) previewTimer = setTimeout(step, Math.max(20, d));
   };
   step();
 }
 
 // RGB565 gros-boutiste, 240 x 135, comme l'attend l'écran
-function encodeFrames() {
+function encodeFrames(bitmaps) {
   const c = document.createElement("canvas"); c.width = 240; c.height = 135;
   const ctx = c.getContext("2d", { willReadFrequently: true });
-  return media.bitmaps.map(bmp => {
+  return bitmaps.map(bmp => {
     drawFrame(ctx, bmp, fitMode);
     const px = ctx.getImageData(0, 0, 240, 135).data, out = new Uint8Array(240 * 135 * 2);
     for (let p = 0, o = 0; p < px.length; p += 4, o += 2) {
@@ -1008,12 +1041,17 @@ function encodeFrames() {
 function sendScreenImage() {
   if (!media || uploading || state.conn !== "cable") return;
   uploading = true;
-  app.uploadProgress(0, media.bitmaps.length * 127);
+  uploadStart = Date.now();
+  const sel = selection();
+  media.sentCount = sel.bitmaps.length;
+  app.uploadProgress(0, sel.bitmaps.length * CHUNKS_PER_FRAME);
   renderScreen();
+  $("main").scrollTo({ top: 0, behavior: "smooth" }); // la barre de progression est en haut
   media.file.arrayBuffer().then(buf => {
     media.sentFit = fitMode;
-    call("uploadScreen", encodeFrames(), media.delay,
-      { name: media.file.name || "image.gif", type: media.file.type || "image/gif", fit: fitMode, data: b64FromBuffer(buf) });
+    media.sentStep = frameStep;
+    call("uploadScreen", encodeFrames(sel.bitmaps), sel.delay,
+      { name: media.file.name || "image.gif", type: media.file.type || "image/gif", fit: fitMode, step: frameStep, data: b64FromBuffer(buf) });
   });
 }
 
@@ -1026,23 +1064,26 @@ async function loadScreenInfo() {
   const bin = atob(info.data), u8 = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
   fitMode = info.fit || "fill";
+  frameStep = info.step || 1;
   await loadMedia(new File([u8], info.name, { type: info.type || "image/gif" }), true);
-  if (media) media.sentFit = fitMode;
+  if (media) { media.sentFit = fitMode; media.sentStep = frameStep; }
   renderScreen();
 }
 
 Object.assign(window.app, {
   uploadProgress(done, total) {
-    const n = media ? media.bitmaps.length : 1, pct = total ? Math.floor(done / total * 100) : 0;
+    const n = Math.max(1, Math.round(total / CHUNKS_PER_FRAME)), pct = total ? Math.floor(done / total * 100) : 0;
     $("#barFill").style.width = pct + "%";
     $("#progressPct").textContent = pct + " %";
-    $("#progressTxt").textContent = t("scr.progress", { f: Math.min(n, Math.floor(done / 127) + 1), n });
+    let txt = t("scr.progress", { f: Math.min(n, Math.floor(done / CHUNKS_PER_FRAME) + 1), n });
+    if (done > 20) txt += " · " + t("scr.left", { eta: fmtEta((Date.now() - uploadStart) / done * (total - done)) });
+    $("#progressTxt").textContent = txt;
   },
   uploaded(res) {
     uploading = false;
     if (res.ok && media) {
       media.onScreen = true;
-      screenInfo = { name: media.file.name, frames: media.bitmaps.length, delay: media.delay, fit: fitMode, sentAt: new Date().toISOString() };
+      screenInfo = { name: media.file.name, frames: media.sentCount, delay: media.delay, fit: fitMode, sentAt: new Date().toISOString() };
     }
     renderScreen();
     if (res.ok) toast(t("scr.done")); else toast(res.error, true);
@@ -1052,7 +1093,7 @@ Object.assign(window.app, {
 function renderScreen() {
   setOn("#fitModes", fitMode);
   $("#drop").classList.toggle("has", !!media);
-  const sent = media && media.onScreen && media.sentFit === fitMode;
+  const sent = media && media.onScreen && media.sentFit === fitMode && (media.sentStep || 1) === frameStep;
   if (sent && screenInfo) {
     const d = new Date(screenInfo.sentAt), p = n => String(n).padStart(2, "0");
     const when = t("scr.when", { d: `${p(d.getDate())}/${p(d.getMonth() + 1)}`, h: `${p(d.getHours())}:${p(d.getMinutes())}` });
@@ -1062,6 +1103,15 @@ function renderScreen() {
       ? t("scr.info", { n: media.bitmaps.length, d: media.delay }) + (media.total > 100 ? t("scr.limited", { t: media.total }) : "")
       : "";
   }
+  setOn("#stepModes", frameStep);
+  const many = media && media.bitmaps.length > 1;
+  $("#stepModes").closest(".card").classList.toggle("hidden", !many);
+  if (many) {
+    const n = Math.ceil(media.bitmaps.length / frameStep);
+    const eta = fmtEta(n * CHUNKS_PER_FRAME * (state.msPerChunk || 210));
+    $("#stepHint").textContent = t("scr.stepHint", { n, eta }) + (frameStep > 1 ? t("scr.stepHintSkip") : "");
+  }
+  $("#stepModes").classList.toggle("locked", uploading);
   const badge = $("#scrBadge");
   badge.classList.toggle("hidden", !media);
   badge.classList.toggle("new", !sent);
@@ -1069,7 +1119,7 @@ function renderScreen() {
   $("#exportBtn").classList.toggle("hidden", !screenInfo);
   $("#exportBtn").disabled = uploading;
   const cable = state.conn === "cable";
-  const msg = uploading ? t("scr.keep") : cable ? "" : t("scr.cableOnly");
+  const msg = uploading ? t("scr.keep") : cable ? "" : state.conn === "bluetooth" ? t("n.bt") : t("scr.cableOnly");
   const n = $("#screenNotice");
   n.className = "notice " + (uploading ? "info" : "warn") + (msg ? "" : " hidden");
   n.querySelector(".ntext").textContent = msg;

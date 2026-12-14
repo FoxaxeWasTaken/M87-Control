@@ -23,6 +23,7 @@ type ScreenMeta struct {
 	Name string `json:"name"`
 	Type string `json:"type"`
 	Fit  string `json:"fit"`
+	Step int    `json:"step"` // 1 = toutes les images, 2 = une sur deux…
 	Data string `json:"data"` // fichier d'origine en base64
 }
 
@@ -31,6 +32,7 @@ type ScreenInfo struct {
 	Name   string `json:"name"`
 	Type   string `json:"type"`
 	Fit    string `json:"fit"`
+	Step   int    `json:"step"`
 	Frames int    `json:"frames"`
 	Delay  int    `json:"delay"`
 	SentAt string `json:"sentAt"`
@@ -51,7 +53,7 @@ func saveScreen(meta ScreenMeta, frames, delay int) error {
 	if err := os.WriteFile(filepath.Join(screenDir(), "current.bin"), raw, 0o644); err != nil {
 		return err
 	}
-	info := ScreenInfo{Name: safeName(meta.Name), Type: meta.Type, Fit: meta.Fit, Frames: frames, Delay: delay,
+	info := ScreenInfo{Name: safeName(meta.Name), Type: meta.Type, Fit: meta.Fit, Step: max(meta.Step, 1), Frames: frames, Delay: delay,
 		SentAt: time.Now().Format(time.RFC3339)}
 	b, _ := json.MarshalIndent(info, "", "  ")
 	return os.WriteFile(filepath.Join(screenDir(), "screen.json"), b, 0o644)
