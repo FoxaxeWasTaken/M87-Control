@@ -62,3 +62,29 @@ func TestWiredChunks(t *testing.T) {
 		t.Fatalf("65 octets : découpage incorrect (%d paquets)", len(pk))
 	}
 }
+
+func TestScreenPackets(t *testing.T) {
+	// Début d'envoi : 57 images à 80 ms -> mode 1 dans les 2 bits de poids fort.
+	if got := hex.EncodeToString(gifParamPayload(gifStart, 57, 80)); got != "4039005000" {
+		t.Fatalf("gif start = %s", got)
+	}
+	if got := hex.EncodeToString(gifParamPayload(gifAbort, 0, 100)); got != "8000006400" {
+		t.Fatalf("gif abort = %s", got)
+	}
+	// Dernier morceau d'une image : 64800 - 126*512 = 288 octets.
+	data := make([]byte, 288)
+	for i := range data {
+		data[i] = byte(i)
+	}
+	// somme de 0..255 + 0..31 = 32640 + 496 = 33136 -> 0x70 ; inversée -> 0x8f
+	p := screenPagePacket(3, 126, data)
+	if len(p) != 520 || hex.EncodeToString(p[:10]) != "090c00037e8f20010001" {
+		t.Fatalf("page = %s", hex.EncodeToString(p[:10]))
+	}
+	if screenFrameSize != 64800 || (screenFrameSize+screenChunk-1)/screenChunk != 127 {
+		t.Fatal("taille d'image inattendue")
+	}
+	if ack, ok := isScreenAck([]byte{0x09, 0x0A, 0x06, 0x01}); !ack || !ok {
+		t.Fatal("ACK non reconnu")
+	}
+}

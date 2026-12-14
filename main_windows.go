@@ -4,12 +4,14 @@ package main
 
 import (
 	_ "embed"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
@@ -19,7 +21,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const appVersion = "1.2.2"
+const appVersion = "1.3.0"
 const appTitle = "M87 Control"
 
 //go:embed ui.html
@@ -32,7 +34,8 @@ type App struct {
 	actSync, actOpen, actQuit *walk.Action
 	iconOK, iconOff           *walk.Icon
 	resetTimer                chan struct{}
-	screenMu                  sync.Mutex // un envoi heure/volume à la fois
+	screenMu                  sync.Mutex  // un envoi heure/volume à la fois
+	uploading, cancelUpload   atomic.Bool // envoi d'image en cours / annulation demandée
 
 	wvMu      sync.Mutex
 	wv        webview2.WebView
@@ -445,6 +448,46 @@ func (a *App) bind(wv webview2.WebView) {
 		}()
 	})
 
+	// Image / GIF : l'interface décode et redimensionne, Go envoie les images RGB565.
+	wv.Bind("uploadScreen", func(frames []string, delayMs int) {
+		if !a.uploading.CompareAndSwap(false, true) {
+			return
+		}
+		a.cancelUpload.Store(false)
+		go func() {
+			defer a.uploading.Store(false)
+			raw := make([][]byte, 0, len(frames))
+			for _, f := range frames {
+				b, err := base64.StdEncoding.DecodeString(f)
+				if err != nil || len(b) != screenFrameSize {
+					a.eval(jsCall("uploaded", kbResult{Error: capitalize(errRejected.Error())}))
+					return
+				}
+				raw = append(raw, b)
+			}
+			if delayMs < 20 {
+				delayMs = 100
+			}
+			lastPush := time.Time{}
+			err := uploadScreen(raw, delayMs, func(done, total int) {
+				if done == total || time.Since(lastPush) > 150*time.Millisecond {
+					lastPush = time.Now()
+					a.eval(jsCall("uploadProgress", done, total))
+				}
+			}, a.cancelUpload.Load)
+			res := kbResult{OK: err == nil}
+			if err != nil {
+				res.Error = capitalize(err.Error())
+				logf("envoi écran : %v", err)
+				a.uploading.Store(false)
+				go a.sendScreen("auto") // remet l'heure après un abandon, comme le logiciel de référence
+			}
+			a.eval(jsCall("uploaded", res))
+		}()
+	})
+
+	wv.Bind("cancelUpload", func() { a.cancelUpload.Store(true) })
+
 	wv.Bind("copyDiagnostic", func() {
 		go func() {
 			text := diagnostic()
@@ -582,6 +625,9 @@ func (a *App) setConn(c Connection) {
 
 // sendScreen envoie l'heure et le volume. kind : "manual", "auto", "connect" ou "volume".
 func (a *App) sendScreen(kind string) {
+	if a.uploading.Load() {
+		return // l'écran reçoit une image : on ne l'interrompt pas
+	}
 	a.screenMu.Lock()
 	defer a.screenMu.Unlock()
 

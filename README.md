@@ -17,9 +17,10 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/clock.png" width="32%" alt="Clock tab">
-  <img src="docs/screenshots/lighting.png" width="32%" alt="Lighting tab">
-  <img src="docs/screenshots/keyboard.png" width="32%" alt="Keyboard tab">
+  <img src="docs/screenshots/clock.png" width="24%" alt="Clock tab">
+  <img src="docs/screenshots/screen.png" width="24%" alt="Screen tab">
+  <img src="docs/screenshots/lighting.png" width="24%" alt="Lighting tab">
+  <img src="docs/screenshots/keyboard.png" width="24%" alt="Keyboard tab">
 </p>
 
 ---
@@ -32,6 +33,7 @@ The RK M87's little screen shows the time and the system volume, but its clock d
 
 - **Clock sync**: sends the PC's time to the keyboard on a schedule (1 min → 24 h), as soon as the keyboard is plugged in or woken up, or on demand. The time is sent on the exact second boundary.
 - **Volume on the screen**: mirrors the Windows master volume (and mute) live, or every 1 / 5 / 15 min.
+- **Custom screen image**: drop any animated GIF or picture (up to 100 frames), choose fill / fit / stretch, preview it, and send it to the 240 × 135 screen over the USB cable, with progress and cancel.
 - **Lighting** *(beta)*: 17 built-in effects, 7 preset colors, multicolor or any custom color, brightness and speed.
 - **Keyboard settings** *(beta)*: key debounce (Gaming 1 ms / Office 4 ms) and wireless sleep delay.
 - **Connection status**: USB cable, 2.4 GHz dongle, Bluetooth, or *dongle plugged in but keyboard off/asleep*.
@@ -46,6 +48,7 @@ The RK M87's little screen shows the time and the system volume, but its clock d
 | Connection detection | ✅ | ✅ (incl. keyboard off) | ✅ |
 | Clock & volume | ✅ | 🧪 | 🧪 experimental |
 | Lighting & settings | 🧪 | 🧪 | 🧪 experimental |
+| Screen image / GIF | 🧪 | — | — |
 
 ✅ verified on real hardware · 🧪 implemented, not yet verified
 
@@ -70,6 +73,7 @@ The M87 exposes a vendor-defined HID interface. M87 Control talks to it directly
 - **USB cable**: 520-byte feature reports, report ID `0x09`.
 - **2.4 GHz dongle**: 20-byte output/input reports, report ID `0x13`, 14-byte payload chunks + checksum. Command `0x07` asks the dongle whether the keyboard is awake.
 - **Screen**: command `0x0B` carries date, time and volume in one 14-byte payload. That's why every volume update also refreshes the clock.
+- **Screen image**: frames are encoded in the UI as 240 × 135 RGB565 (big-endian), then streamed with `0x0D` (start / finish / abort) and `0x0C` (512-byte pages with an inverted checksum), each page acknowledged by the screen controller through an input report.
 - **Lighting / settings**: 128-byte profile (`0x04` write / `0x84` or `0x44` read) and a 420-byte color table.
 
 All I/O is asynchronous with timeouts, so an unresponsive keyboard can never freeze the app. Protocol constants and packet builders live in [`protocol.go`](protocol.go) and are covered by unit tests.

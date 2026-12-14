@@ -37,6 +37,9 @@ var texts = map[string][2]string{ // {fr, en}
 	"err.noReply":   {"le clavier n'a pas répondu (il est peut-être en veille : appuie sur une touche et réessaie)", "the keyboard did not answer (it may be asleep: press a key and try again)"},
 	"err.busy":      {"le clavier est occupé, réessaie dans un instant", "the keyboard is busy, try again in a moment"},
 	"err.enum":      {"impossible de lister les périphériques USB", "unable to list USB devices"},
+	"err.cableOnly": {"l'envoi d'image n'est possible qu'en câble USB", "images can only be sent over the USB cable"},
+	"err.cancelled": {"envoi annulé", "upload cancelled"},
+	"err.screenAck": {"l'écran du clavier n'a pas confirmé la réception, envoi interrompu", "the keyboard screen did not acknowledge the data, upload stopped"},
 	"err.autostart": {"impossible de modifier le démarrage automatique : %v", "unable to change startup setting: %v"},
 
 	"tray.status": {"Clavier : %s", "Keyboard: %s"},

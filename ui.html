@@ -214,10 +214,30 @@
   .locked { opacity: .4; pointer-events: none; filter: saturate(.5); }
 
   .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .seg.seg3 { grid-template-columns: repeat(3, 1fr); }
   .seg .chip { height: auto; padding: 10px 12px; text-align: left; white-space: normal; }
   .seg .chip b { display: block; font-size: 13px; }
   .seg .chip span { display: block; color: var(--muted); font-size: 11.5px; font-weight: 400; margin-top: 2px; }
   .seg .chip.on span { color: #cdb56a; }
+
+  /* écran */
+  .drop {
+    position: relative; aspect-ratio: 240 / 135; border-radius: 12px; overflow: hidden; cursor: pointer;
+    background: repeating-conic-gradient(#141416 0 25%, #18181b 0 50%) 0 0 / 22px 22px;
+    border: 1px dashed var(--line-2); transition: border-color .15s, box-shadow .15s;
+  }
+  .drop:hover, .drop.over { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-dim); }
+  .drop canvas { width: 100%; height: 100%; display: block; image-rendering: auto; }
+  .drop .empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 6px; color: var(--muted); }
+  .drop .empty svg { width: 34px; height: 34px; margin: 0 auto 4px; color: var(--gold); }
+  .drop .empty b { color: var(--text); font-size: 14px; }
+  .drop.has .empty { display: none; }
+  .scr-meta { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .scr-meta span { flex: 1; color: var(--muted); font-size: 12px; }
+  .bar { height: 8px; border-radius: 8px; background: #26262b; overflow: hidden; margin: 4px 0 8px; }
+  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--red), var(--gold)); transition: width .2s; }
+  .progress-txt { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  .progress-txt b { color: var(--gold); font-variant-numeric: tabular-nums; }
 
   footer { padding: 10px 22px; border-top: 1px solid var(--line); color: var(--faint); font-size: 11.5px; display: flex; justify-content: space-between; }
   footer a { color: var(--muted); cursor: pointer; text-decoration: none; }
@@ -261,6 +281,7 @@
   </div>
   <nav>
     <button class="active" data-tab="clock" data-i18n="tab.clock"></button>
+    <button data-tab="screen" data-i18n="tab.screen"></button>
     <button data-tab="light" data-i18n="tab.light"></button>
     <button data-tab="keyboard" data-i18n="tab.keyboard"></button>
   </nav>
@@ -314,6 +335,46 @@
         <div class="txt"><b data-i18n="app.notif"></b><span data-i18n="app.notifHint"></span></div>
         <label class="switch"><input type="checkbox" id="optNotif"><i></i></label>
       </div>
+    </div>
+  </section>
+
+  <!-- ================= ÉCRAN ================= -->
+  <section class="tab" id="tab-screen">
+    <div class="notice hidden" id="screenNotice">
+      <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1Zm-.75 6v5h1.5V7h-1.5Zm0-3v1.5h1.5V4h-1.5Z"/></svg>
+      <div class="ntext"></div>
+    </div>
+    <div class="card hidden" id="progressCard">
+      <h2 data-i18n="scr.sending"></h2>
+      <div class="bar"><i id="barFill"></i></div>
+      <div class="progress-txt"><span id="progressTxt"></span><b id="progressPct">0 %</b></div>
+    </div>
+    <div class="card">
+      <h2 data-i18n="scr.title"></h2>
+      <div class="drop" id="drop">
+        <canvas id="preview" width="240" height="135"></canvas>
+        <div class="empty">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>
+          <b data-i18n="scr.drop"></b><span data-i18n="scr.formats"></span>
+        </div>
+      </div>
+      <div class="scr-meta">
+        <span id="scrInfo"></span>
+        <button class="btn btn-ghost" id="pickBtn" data-i18n="scr.pick"></button>
+        <input type="file" id="file" accept="image/gif,image/png,image/jpeg,image/webp,image/bmp" hidden>
+      </div>
+    </div>
+    <div class="card">
+      <h2 data-i18n="scr.fitTitle"></h2>
+      <div class="seg seg3" id="fitModes">
+        <button class="chip" data-v="fill"><b data-i18n="scr.fill"></b><span data-i18n="scr.fillHint"></span></button>
+        <button class="chip" data-v="fit"><b data-i18n="scr.fit"></b><span data-i18n="scr.fitHint"></span></button>
+        <button class="chip" data-v="stretch"><b data-i18n="scr.stretch"></b><span data-i18n="scr.stretchHint"></span></button>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn btn-ghost hidden" id="cancelUp" data-i18n="scr.cancel"></button>
+      <button class="btn btn-primary" id="sendScr" data-i18n="scr.send"></button>
     </div>
   </section>
 
@@ -438,6 +499,18 @@ const I18N = {
     "n.reading": "Lecture des réglages du clavier…",
     "n.readFail": "Réglages actuels illisibles ({e}). Les valeurs par défaut sont affichées ; tu peux quand même en appliquer de nouveaux.",
     "t.applied": "Réglages envoyés au clavier", "t.timeout": "Le clavier n'a pas répondu à temps",
+    "tab.screen": "Écran",
+    "scr.title": "Image ou GIF sur l'écran", "scr.drop": "Dépose une image ou un GIF ici",
+    "scr.formats": "GIF animé, PNG, JPG, WebP · 100 images max · écran 240 × 135",
+    "scr.pick": "Choisir un fichier", "scr.fitTitle": "Cadrage",
+    "scr.fill": "Remplir", "scr.fillHint": "Rogne pour couvrir l'écran",
+    "scr.fit": "Ajuster", "scr.fitHint": "Image entière, bandes noires",
+    "scr.stretch": "Étirer", "scr.stretchHint": "Déforme pour remplir",
+    "scr.send": "Envoyer au clavier", "scr.cancel": "Annuler l'envoi", "scr.sending": "Envoi en cours",
+    "scr.info": "{n} image(s) · {d} ms par image", "scr.limited": " · limité aux 100 premières sur {t}",
+    "scr.progress": "Image {f} sur {n}", "scr.cableOnly": "L'envoi d'image nécessite le câble USB (limite du clavier).",
+    "scr.decodeErr": "Impossible de lire ce fichier", "scr.done": "Image envoyée au clavier",
+    "scr.keep": "Ne débranche pas le clavier pendant l'envoi.",
     min: "min", h: "h", colon: " : ",
   },
   en: {
@@ -477,6 +550,18 @@ const I18N = {
     "n.reading": "Reading the keyboard's settings…",
     "n.readFail": "Couldn't read the current settings ({e}). Defaults are shown; you can still apply new ones.",
     "t.applied": "Settings sent to the keyboard", "t.timeout": "The keyboard didn't answer in time",
+    "tab.screen": "Screen",
+    "scr.title": "Image or GIF on the screen", "scr.drop": "Drop an image or a GIF here",
+    "scr.formats": "Animated GIF, PNG, JPG, WebP · 100 frames max · 240 × 135 screen",
+    "scr.pick": "Choose a file", "scr.fitTitle": "Framing",
+    "scr.fill": "Fill", "scr.fillHint": "Crops to cover the screen",
+    "scr.fit": "Fit", "scr.fitHint": "Whole image, black bars",
+    "scr.stretch": "Stretch", "scr.stretchHint": "Distorts to fill",
+    "scr.send": "Send to keyboard", "scr.cancel": "Cancel upload", "scr.sending": "Uploading",
+    "scr.info": "{n} frame(s) · {d} ms per frame", "scr.limited": " · limited to the first 100 of {t}",
+    "scr.progress": "Frame {f} of {n}", "scr.cableOnly": "Sending an image requires the USB cable (keyboard limitation).",
+    "scr.decodeErr": "Unable to read this file", "scr.done": "Image sent to the keyboard",
+    "scr.keep": "Don't unplug the keyboard during the upload.",
     min: "min", h: "h", colon: ": ",
   },
 };
@@ -519,6 +604,7 @@ function build() {
 
   if (state.conn) app.state(state);
   renderKb();
+  if (typeof renderScreen === "function") renderScreen();
 }
 
 /* ---------- événements fixes ---------- */
@@ -543,7 +629,7 @@ $("#bright").oninput = e => edit({ brightness: +e.target.value });
 $("#speed").oninput = e => edit({ speed: +e.target.value });
 $$("#debounce .chip").forEach(b => b.onclick = () => edit({ debounce: +b.dataset.v }));
 $$(".discard").forEach(b => b.onclick = () => { kb = { ...kbSaved }; renderKb(); });
-$$(".apply").forEach(b => b.onclick = applyKeyboard);
+$$(".apply").forEach(b => b.onclick = sendSettings);
 
 /* ---------- horloge en direct ---------- */
 function tick() {
@@ -594,6 +680,7 @@ window.app = {
       else if (!kb && !$("#tab-clock").classList.contains("active")) loadKeyboard();
     }
     renderKb();
+    renderScreen();
   },
   keyboard(res) {
     kbLoading = false;
@@ -622,7 +709,8 @@ function loadKeyboard() {
   call("readKeyboard");
 }
 
-function applyKeyboard() {
+// Ne pas nommer cette fonction comme une fonction Go exposée (applyKeyboard) : elle l'écraserait.
+function sendSettings() {
   if (!kb) return;
   $$(".apply").forEach(b => { b.disabled = true; b.innerHTML = spinner() + t("sending"); });
   call("applyKeyboard", pick(kb));
@@ -644,7 +732,7 @@ function renderKb() {
   const locked = !canTalk() || !kb;
   $("#lightBody").classList.toggle("locked", locked);
   $("#kbBody").classList.toggle("locked", locked);
-  $$(".actions").forEach(x => x.classList.toggle("locked", locked));
+  $$("#tab-light .actions, #tab-keyboard .actions").forEach(x => x.classList.toggle("locked", locked));
   $$(".discard").forEach(b => b.classList.toggle("hidden", !dirty()));
   if (!kb) return;
 
@@ -683,6 +771,141 @@ function toast(msg, err) {
   el.className = "toast show" + (err ? " err" : "");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.className = "toast" + (err ? " err" : ""), 3500);
+}
+
+
+/* ---------- écran : image / GIF ---------- */
+let media = null, fitMode = "fill", previewTimer = null, uploading = false;
+
+$("#pickBtn").onclick = () => $("#file").click();
+$("#drop").onclick = () => { if (!uploading) $("#file").click(); };
+$("#file").onchange = e => { if (e.target.files[0]) loadMedia(e.target.files[0]); e.target.value = ""; };
+$("#drop").addEventListener("dragover", e => { e.preventDefault(); $("#drop").classList.add("over"); });
+$("#drop").addEventListener("dragleave", () => $("#drop").classList.remove("over"));
+$("#drop").addEventListener("drop", e => {
+  e.preventDefault(); $("#drop").classList.remove("over");
+  if (!uploading && e.dataTransfer.files[0]) loadMedia(e.dataTransfer.files[0]);
+});
+$$("#fitModes .chip").forEach(b => b.onclick = () => { fitMode = b.dataset.v; renderScreen(); if (media) playPreview(); });
+$("#sendScr").onclick = sendScreenImage;
+$("#cancelUp").onclick = () => call("cancelUpload");
+// empêche la fenêtre d'ouvrir un fichier déposé à côté de la zone
+window.addEventListener("dragover", e => e.preventDefault());
+window.addEventListener("drop", e => e.preventDefault());
+
+async function decodeMedia(file) {
+  const buf = await file.arrayBuffer();
+  const type = file.type || "image/gif";
+  if ("ImageDecoder" in window && await ImageDecoder.isTypeSupported(type)) {
+    const dec = new ImageDecoder({ data: buf, type });
+    await dec.tracks.ready;
+    const total = dec.tracks.selectedTrack.frameCount || 1;
+    const n = Math.min(total, 100), bitmaps = [], delays = [];
+    for (let i = 0; i < n; i++) {
+      const { image } = await dec.decode({ frameIndex: i });
+      bitmaps.push(await createImageBitmap(image));
+      const d = image.duration ? Math.round(image.duration / 1000) : 0;
+      delays.push(d > 0 ? d : 100);
+      image.close();
+    }
+    dec.close();
+    return { bitmaps, delays, total };
+  }
+  return { bitmaps: [await createImageBitmap(new Blob([buf], { type }))], delays: [100], total: 1 };
+}
+
+async function loadMedia(file) {
+  try {
+    media = await decodeMedia(file);
+    media.delay = Math.max(20, Math.round(media.delays.reduce((a, b) => a + b, 0) / media.delays.length));
+  } catch (err) {
+    media = null;
+    toast(t("scr.decodeErr"), true);
+  }
+  renderScreen();
+  if (media) playPreview();
+}
+
+function drawFrame(ctx, bmp, mode) {
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, 240, 135);
+  const sw = bmp.width, sh = bmp.height;
+  let dw = 240, dh = 135;
+  if (mode !== "stretch") {
+    const sc = mode === "fill" ? Math.max(240 / sw, 135 / sh) : Math.min(240 / sw, 135 / sh);
+    dw = sw * sc; dh = sh * sc;
+  }
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(bmp, (240 - dw) / 2, (135 - dh) / 2, dw, dh);
+}
+
+function playPreview() {
+  clearTimeout(previewTimer);
+  const ctx = $("#preview").getContext("2d");
+  let i = 0;
+  const step = () => {
+    drawFrame(ctx, media.bitmaps[i], fitMode);
+    const d = media.delays[i];
+    i = (i + 1) % media.bitmaps.length;
+    if (media.bitmaps.length > 1) previewTimer = setTimeout(step, Math.max(20, d));
+  };
+  step();
+}
+
+// RGB565 gros-boutiste, 240 x 135, comme l'attend l'écran
+function encodeFrames() {
+  const c = document.createElement("canvas"); c.width = 240; c.height = 135;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  return media.bitmaps.map(bmp => {
+    drawFrame(ctx, bmp, fitMode);
+    const px = ctx.getImageData(0, 0, 240, 135).data, out = new Uint8Array(240 * 135 * 2);
+    for (let p = 0, o = 0; p < px.length; p += 4, o += 2) {
+      const v = ((px[p] >> 3) << 11) | ((px[p + 1] >> 2) << 5) | (px[p + 2] >> 3);
+      out[o] = v >> 8; out[o + 1] = v & 0xff;
+    }
+    let bin = "";
+    for (let i = 0; i < out.length; i += 0x8000) bin += String.fromCharCode.apply(null, out.subarray(i, i + 0x8000));
+    return btoa(bin);
+  });
+}
+
+function sendScreenImage() {
+  if (!media || uploading || state.conn !== "cable") return;
+  uploading = true;
+  app.uploadProgress(0, media.bitmaps.length * 127);
+  renderScreen();
+  call("uploadScreen", encodeFrames(), media.delay);
+}
+
+Object.assign(window.app, {
+  uploadProgress(done, total) {
+    const n = media ? media.bitmaps.length : 1, pct = total ? Math.floor(done / total * 100) : 0;
+    $("#barFill").style.width = pct + "%";
+    $("#progressPct").textContent = pct + " %";
+    $("#progressTxt").textContent = t("scr.progress", { f: Math.min(n, Math.floor(done / 127) + 1), n });
+  },
+  uploaded(res) {
+    uploading = false;
+    renderScreen();
+    if (res.ok) toast(t("scr.done")); else toast(res.error, true);
+  },
+});
+
+function renderScreen() {
+  setOn("#fitModes", fitMode);
+  $("#drop").classList.toggle("has", !!media);
+  $("#scrInfo").textContent = media
+    ? t("scr.info", { n: media.bitmaps.length, d: media.delay }) + (media.total > 100 ? t("scr.limited", { t: media.total }) : "")
+    : "";
+  const cable = state.conn === "cable";
+  const msg = uploading ? t("scr.keep") : cable ? "" : t("scr.cableOnly");
+  const n = $("#screenNotice");
+  n.className = "notice " + (uploading ? "info" : "warn") + (msg ? "" : " hidden");
+  n.querySelector(".ntext").textContent = msg;
+  $("#progressCard").classList.toggle("hidden", !uploading);
+  $("#cancelUp").classList.toggle("hidden", !uploading);
+  $("#sendScr").disabled = !media || uploading || !cable;
+  $("#pickBtn").disabled = uploading;
+  $("#fitModes").classList.toggle("locked", uploading);
 }
 
 /* pas de menu contextuel ni de rechargement */

@@ -332,3 +332,54 @@ func allZero(b []byte) bool {
 	}
 	return true
 }
+
+// ------------------------------------------------------------------ écran (image / GIF)
+
+const (
+	cmdDataPage     = 0x0C // filaire : un morceau de 512 octets d'une image
+	cmdGifParam     = 0x0D // filaire : début / fin / abandon d'un envoi
+	screenW         = 240
+	screenH         = 135
+	screenFrameSize = screenW * screenH * 2 // RGB565 gros-boutiste
+	screenChunk     = 512
+	screenMaxFrames = 100
+	screenReport    = 520
+)
+
+const (
+	gifFinish = 0
+	gifStart  = 1
+	gifAbort  = 2
+)
+
+// gifParamPayload : charge utile de la commande 0x0D (mode, nombre d'images, délai).
+func gifParamPayload(mode, frames, delayMs int) []byte {
+	return []byte{byte(mode&0x03) << 6, byte(frames), byte(frames >> 8), byte(delayMs), byte(delayMs >> 8)}
+}
+
+// screenPagePacket : rapport 0x0C de 520 octets contenant un morceau d'image.
+// [3] index d'image, [4] index du morceau, [5] somme de contrôle inversée, [6..7] longueur.
+func screenPagePacket(frame, chunk int, data []byte) []byte {
+	b := make([]byte, screenReport)
+	b[0] = wiredReportID
+	b[1] = cmdDataPage
+	b[3] = byte(frame)
+	b[4] = byte(chunk)
+	var sum byte
+	for _, v := range data {
+		sum += v
+	}
+	b[5] = ^sum
+	b[6] = byte(len(data))
+	b[7] = byte(len(data) >> 8)
+	copy(b[8:], data)
+	return b
+}
+
+// isScreenAck : accusé de réception de l'écran (rapport d'entrée 09 0A …), réussi si octet 3 = 1.
+func isScreenAck(p []byte) (ack, ok bool) {
+	if len(p) >= 4 && p[0] == wiredReportID && p[1] == 0x0A {
+		return true, p[3] == 0x01
+	}
+	return false, false
+}
