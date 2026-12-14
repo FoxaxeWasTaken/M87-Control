@@ -846,7 +846,8 @@ function renderKb() {
   setOn("#idleScreen", kb.idleScreen);
   setOn("#sleep", kb.sleep);
   const off = kb.effect === 0;
-  $("#swatches").parentElement.classList.toggle("hidden", off || kb.effect === 3); // Arc-en-ciel ignore la couleur
+  // Arc-en-ciel, Moulin et Cascade imposent leurs couleurs : le choix est masqué
+  $("#swatches").parentElement.classList.toggle("hidden", off || [3, 15, 16].includes(kb.effect));
   $("#bright").closest(".card").classList.toggle("locked", off);
   $("#colorHint").textContent = kb.color === 7 ? t("colorRainbow")
     : kb.color === 8 ? t("colorCustom", { c: (kb.custom || "").toUpperCase() })
@@ -918,20 +919,35 @@ function effectLevel(eff, k, i, t, W, H) {
     case 1: return { a: 1 };                                                  // Fixe : rien ne bouge
     case 2: return { a: .1 + .9 * (0.5 + 0.5 * Math.sin(t * 2)) };              // Respiration : intensité seulement
     case 3: return { a: .55 + .45 * Math.sin(t * 3), hue: t * 60, force: true }; // Arc-en-ciel : tout le clavier change de teinte
-    case 4: return { a: Math.sin(t * 6) > 0 ? 1 : 0.05 };
-    case 5: { const ph = (t * .6 + rnd(i, 1)) % 1; return { a: ph < .25 ? 1 - ph * 4 : 0.03 }; }
+    case 4: { // Flash : une touche « tapée », puis une ligne part sur la rangée du dessous, à gauche et à droite, en s'estompant
+      const cyc = Math.floor(t / 1.4), el = t - cyc * 1.4;
+      const ky = kbKeys[Math.floor(rnd(cyc, 11) * 60)] || kbKeys[20];
+      if (k === ky) return { a: Math.max(.05, 1 - el * 1.5) };
+      if (Math.abs(k.cy - (ky.cy + 1)) < .3) {
+        const d = Math.abs(k.cx - ky.cx), front = el * 9;
+        if (d <= front && front - d < 2.5) return { a: (1 - (front - d) / 2.5) * Math.max(0, 1 - el / 1.4) };
+      }
+      return { a: .04 };
+    }
+    case 5: { // Gouttes : des traits qui tombent du haut vers le bas, comme de la pluie
+      const col = Math.round(k.cx * 1.5), y = ((t * 3.2 + rnd(col, 13) * 14) % 10) - 1.5, d = y - k.cy;
+      return { a: d >= 0 && d < 2.2 ? 1 - d / 2.2 : 0.04 };
+    }
     case 6: return { a: 1, hue: Math.atan2(dy, dx) * 180 / Math.PI + t * 90 };
     case 7: return { a: Math.max(.05, Math.cos(dist * 1.3 - t * 5) * .5 + .5), hue: dist * 30 - t * 60 };
     case 8: { const ph = (t * .45 + rnd(i, 2)) % 1; return { a: ph < .12 ? Math.sin(ph / .12 * Math.PI) : 0.04 }; }
     case 9: return { a: 1 };                                                  // Traînée : identique à Fixe au repos
     case 10: { const pos = (t * 10) % (W * H); const row = Math.floor(pos / W), col = row % 2 ? W - (pos % W) : pos % W;
                const d = Math.abs(k.cy - (row + .5)) < .6 ? Math.abs(k.cx - col) : 99; return { a: d < 3 ? 1 - d / 3 : 0.03, hue: t * 60 }; }
-    case 11: return { a: 1, hue: (k.cx + k.cy) * 18 - t * 90 };
+    case 11: return { a: .2 + .8 * (0.5 + 0.5 * Math.sin(k.cx * .55 - t * 3)) }; // Flux néon : balayage de luminosité
     case 12: { const ph = (t * .35 + rnd(i, 4) * 3) % 3; return { a: ph < .5 ? 1 - ph * 2 : 0.03 }; }
     case 13: { const y = cy + Math.sin(k.cx * .5 - t * 3) * 2; const d = Math.abs(k.cy - y); return { a: Math.max(.04, 1 - d / 1.6), hue: k.cx * 20 }; }
     case 14: { const p = (Math.sin(t * 1.5) * .5 + .5) * W; const d = Math.abs(k.cx - p); return { a: Math.max(.04, 1 - d / 2.5) }; }
-    case 15: { const ang = Math.atan2(dy, dx) - t * 2; const v = Math.cos(ang * 2); return { a: Math.max(.04, v), hue: ang * 57 }; }
-    case 16: { const ph = ((t * .5 - k.cy / (H + 2)) % 1 + 1) % 1; return { a: .05 + .95 * (1 - ph) }; } // Cascade : fondu du haut vers le bas
+    case 15: { const ang = Math.atan2(dy, dx) - t * 2; const v = Math.cos(ang * 2); return { a: Math.max(.04, v), hue: ang * 57, force: true }; }
+    case 16: { // Cascade : tout le clavier allumé, les couleurs descendent en fondu du haut vers le bas
+      const ph = ((t * .5 - k.cy / (H + 2)) % 1 + 1) % 1;
+      return { a: .45 + .55 * (1 - ph), hue: k.cy * 45 - t * 70, force: true };
+    }
     case 17: { const d = Math.hypot(k.cx - KEY_L.cx, k.cy - KEY_L.cy);                                  // Éclosion : dégradé depuis L
                return { a: .35 + .65 * (0.5 + 0.5 * Math.cos(d * .8 - t * 4)), hue: d * 28 - t * 90 }; }
   }
