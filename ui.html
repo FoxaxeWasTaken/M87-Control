@@ -140,6 +140,14 @@
   .chips.c3 { grid-template-columns: repeat(3, 1fr); }
   .chips.c4 { grid-template-columns: repeat(4, 1fr); }
   .chips.c5 { grid-template-columns: repeat(5, 1fr); }
+  .chips.c6 { grid-template-columns: repeat(6, 1fr); }
+  .custom { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 10px 12px;
+    border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line-2); }
+  .custom span.lbl { color: var(--muted); font-size: 12px; flex: 1; }
+  .custom input { width: 84px; height: 34px; border-radius: 8px; border: 1px solid var(--line-2); background: #0f0f11;
+    color: var(--text); padding: 0 10px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .custom input:focus { outline: none; border-color: var(--gold); }
+  .custom .btn { height: 34px; padding: 0 14px; }
   .chip {
     height: 34px; padding: 0 10px; border-radius: 9px; font-size: 12.5px; font-weight: 500;
     background: var(--panel-2); border: 1px solid var(--line); color: #d6d6da;
@@ -326,7 +334,17 @@
 
     <div class="card">
       <h2 data-i18n="clock.auto"></h2>
+      <div class="row" style="padding-top:0">
+        <div class="txt"><b data-i18n="clock.autoOn"></b><span data-i18n="clock.autoOnHint"></span></div>
+        <label class="switch"><input type="checkbox" id="optAutoClock"><i></i></label>
+      </div>
       <div class="chips c5" id="intervals"></div>
+      <div class="custom hidden" id="intervalsCustom">
+        <span class="lbl" data-i18n="custom.every"></span>
+        <input type="number" min="1" step="1">
+        <div class="seg seg-inline units"><button class="chip" data-u="1">min</button><button class="chip" data-u="60">h</button></div>
+        <button class="btn btn-primary ok">OK</button>
+      </div>
       <div class="row" style="margin-top:6px">
         <div class="txt"><b data-i18n="clock.onConnect"></b><span data-i18n="clock.onConnectHint"></span></div>
         <label class="switch"><input type="checkbox" id="optConnect"><i></i></label>
@@ -335,7 +353,13 @@
 
     <div class="card">
       <h2 data-i18n="vol.title"></h2>
-      <div class="chips c5" id="volModes"></div>
+      <div class="chips c3" id="volModes"></div>
+      <div class="custom hidden" id="volModesCustom">
+        <span class="lbl" data-i18n="custom.every"></span>
+        <input type="number" min="1" step="1">
+        <div class="seg seg-inline units"><button class="chip" data-u="1">min</button><button class="chip" data-u="60">h</button></div>
+        <button class="btn btn-primary ok">OK</button>
+      </div>
       <p class="hint" style="margin-top:10px" data-i18n="vol.hint"></p>
     </div>
 
@@ -516,6 +540,8 @@ const I18N = {
     sync: "Synchroniser", syncing: "Envoi…",
     lastSync: "Dernière synchro", never: "jamais", volume: "Volume affiché",
     "clock.auto": "Remise à l'heure automatique",
+    "clock.autoOn": "Activée", "clock.autoOnHint": "Remet l'heure du clavier à intervalle régulier",
+    "customDur": "Perso", "custom.every": "Toutes les", "custom.bad": "Durée invalide (1 min à 7 jours)",
     "clock.onConnect": "Au branchement du clavier",
     "clock.onConnectHint": "Remet l'heure dès que le clavier est branché ou rallumé",
     "vol.title": "Volume sur l'écran du clavier",
@@ -580,6 +606,8 @@ const I18N = {
     sync: "Sync now", syncing: "Sending…",
     lastSync: "Last sync", never: "never", volume: "Volume shown",
     "clock.auto": "Automatic clock sync",
+    "clock.autoOn": "Enabled", "clock.autoOnHint": "Sets the keyboard clock at a regular interval",
+    "customDur": "Custom", "custom.every": "Every", "custom.bad": "Invalid duration (1 min to 7 days)",
     "clock.onConnect": "When the keyboard connects",
     "clock.onConnectHint": "Sets the clock as soon as the keyboard is plugged in or turned on",
     "vol.title": "Volume on the keyboard screen",
@@ -660,8 +688,10 @@ function build() {
   $$("[data-i18n-title]").forEach(el => el.title = t(el.dataset.i18nTitle));
   $$("#lang button").forEach(b => b.classList.toggle("on", b.dataset.v === L));
 
-  $("#intervals").innerHTML = INTERVALS.map(v => `<button class="chip" data-v="${v}">${dur(v)}</button>`).join("");
-  $("#volModes").innerHTML = VOLMODES.map(v => `<button class="chip" data-v="${v}">${v === -1 ? t("vol.live") : v === 0 ? t("vol.off") : dur(v)}</button>`).join("");
+  $("#intervals").innerHTML = INTERVALS.map(v => `<button class="chip" data-v="${v}">${dur(v)}</button>`).join("")
+    + `<button class="chip" data-v="custom">${t("customDur")}</button>`;
+  $("#volModes").innerHTML = VOLMODES.filter(v => v !== 0).map(v => `<button class="chip" data-v="${v}">${v === -1 ? t("vol.live") : dur(v)}</button>`).join("")
+    + `<button class="chip" data-v="custom">${t("customDur")}</button><button class="chip" data-v="0">${t("vol.off")}</button>`;
   $("#effects").innerHTML = t("effects").map((l, i) => `<button class="chip" data-v="${i}" title="${l}">${l}</button>`).join("");
   $("#sleep").innerHTML = SLEEPS.map(v => `<button class="chip" data-v="${v}">${v === 0 ? t("never2") : dur(v)}</button>`).join("");
   $("#swatches").innerHTML =
@@ -669,8 +699,14 @@ function build() {
     `<span class="sep"></span><button class="sw rainbow" data-v="7" title="${t("rainbow")}"></button>` +
     `<label class="sw custom" data-v="8" title="${t("custom")}"><input type="color" id="customColor" value="#d4af37"></label>`;
 
-  $$("#intervals .chip").forEach(b => b.onclick = () => { setOn("#intervals", b.dataset.v); call("setIntervalMinutes", +b.dataset.v); });
-  $$("#volModes .chip").forEach(b => b.onclick = () => { setOn("#volModes", b.dataset.v); call("setVolumeMode", +b.dataset.v); });
+  $$("#intervals .chip").forEach(b => b.onclick = () => {
+    if (b.dataset.v === "custom") return openCustom("intervals", state.interval);
+    closeCustom("intervals"); state.interval = +b.dataset.v; renderIntervalChips(); call("setIntervalMinutes", +b.dataset.v);
+  });
+  $$("#volModes .chip").forEach(b => b.onclick = () => {
+    if (b.dataset.v === "custom") return openCustom("volModes", state.volumeMode > 0 ? state.volumeMode : 10);
+    closeCustom("volModes"); state.volumeMode = +b.dataset.v; renderIntervalChips(); call("setVolumeMode", +b.dataset.v);
+  });
   $$("#effects .chip").forEach(b => b.onclick = () => edit({ effect: +b.dataset.v }));
   $$("#swatches .sw:not(.custom)").forEach(b => b.onclick = () => edit({ color: +b.dataset.v }));
   $("#customColor").oninput = e => edit({ color: 8, custom: e.target.value });
@@ -696,10 +732,56 @@ $$("#lang button").forEach(b => b.onclick = () => {
   build();
   call("setLanguage", L);
 });
-[["#optConnect", "syncOnConnect"], ["#optAutostart", "autostart"], ["#optNotif", "notifications"]].forEach(([sel, key]) => {
+[["#optConnect", "syncOnConnect"], ["#optAutostart", "autostart"], ["#optNotif", "notifications"], ["#optAutoClock", "autoClock"]].forEach(([sel, key]) => {
   $(sel).onchange = e => call("setOption", key, e.target.checked).catch(err => { e.target.checked = !e.target.checked; toast(String(err), true); });
 });
+$("#optAutoClock").addEventListener("change", e => { state.autoClock = e.target.checked; renderIntervalChips(); });
 $("#syncBtn").onclick = () => { setSyncing(true); call("syncNow"); };
+
+/* ---------- durées personnalisées ---------- */
+const MAX_MIN = 7 * 24 * 60;
+const customUnit = { intervals: 1, volModes: 1 };
+function openCustom(id, current) {
+  const box = $("#" + id + "Custom"), unit = current >= 60 && current % 60 === 0 ? 60 : 1;
+  customUnit[id] = unit;
+  box.querySelector("input").value = current > 0 ? current / unit : "";
+  box.querySelectorAll(".units .chip").forEach(c => c.classList.toggle("on", +c.dataset.u === unit));
+  box.classList.remove("hidden");
+  box.querySelector("input").focus();
+}
+function closeCustom(id) { $("#" + id + "Custom").classList.add("hidden"); }
+["intervals", "volModes"].forEach(id => {
+  const box = $("#" + id + "Custom");
+  box.querySelectorAll(".units .chip").forEach(c => c.onclick = () => {
+    customUnit[id] = +c.dataset.u;
+    box.querySelectorAll(".units .chip").forEach(x => x.classList.toggle("on", x === c));
+  });
+  const apply = () => {
+    const m = Math.round(parseFloat(box.querySelector("input").value) * customUnit[id]);
+    if (!(m >= 1 && m <= MAX_MIN)) return toast(t("custom.bad"), true);
+    if (id === "intervals") { state.interval = m; call("setIntervalMinutes", m); }
+    else { state.volumeMode = m; call("setVolumeMode", m); }
+    closeCustom(id); renderIntervalChips();
+  };
+  box.querySelector(".ok").onclick = apply;
+  box.querySelector("input").addEventListener("keydown", e => { if (e.key === "Enter") apply(); });
+});
+
+// Pastilles : la valeur hors préréglages s'affiche sur la pastille « Perso ».
+function renderIntervalChips() {
+  const fmt = m => m % 60 === 0 ? `${m / 60} ${t("h")}` : `${m} ${t("min")}`;
+  const mark = (id, value, presets) => {
+    const custom = value > 0 && !presets.includes(value);
+    $$("#" + id + " .chip").forEach(c => {
+      const isCustom = c.dataset.v === "custom";
+      c.classList.toggle("on", isCustom ? custom : +c.dataset.v === value);
+      if (isCustom) c.textContent = custom ? fmt(value) : t("customDur");
+    });
+  };
+  mark("intervals", state.interval, INTERVALS);
+  mark("volModes", state.volumeMode, VOLMODES);
+  $("#intervals").classList.toggle("locked", state.autoClock === false);
+}
 $("#diagBtn").onclick = () => call("copyDiagnostic");
 $("#profileBtn").onclick = () => call("copyProfile");
 $("#bright").oninput = e => edit({ brightness: +e.target.value });
@@ -738,8 +820,8 @@ window.app = {
     $("#pill").dataset.conn = s.conn;
     $("#connLabel").textContent = s.connLabel;
     $("#version").textContent = "v" + s.version;
-    setOn("#intervals", s.interval);
-    setOn("#volModes", s.volumeMode);
+    renderIntervalChips();
+    $("#optAutoClock").checked = s.autoClock !== false;
     $("#optConnect").checked = s.syncOnConnect;
     $("#optAutostart").checked = s.autostart;
     $("#optNotif").checked = s.notifications;

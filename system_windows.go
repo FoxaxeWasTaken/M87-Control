@@ -86,6 +86,7 @@ func systemVolume() (int, bool) {
 
 type Config struct {
 	IntervalMinutes  int    `json:"interval_minutes"` // heure : fréquence de resynchronisation
+	AutoClock        bool   `json:"auto_clock"`       // remise à l'heure automatique activée
 	VolumeMode       int    `json:"volume_mode"`      // volume : -1 en direct, 0 désactivé, sinon minutes
 	SyncOnConnect    bool   `json:"sync_on_connect"`
 	Notifications    bool   `json:"notifications"`
@@ -94,8 +95,10 @@ type Config struct {
 	LastLink         string `json:"last_link"`           // interface HID qui a fonctionné en dernier
 }
 
+const maxIntervalMinutes = 7 * 24 * 60 // durée personnalisée : jusqu'à 7 jours
+
 func defaultConfig() Config {
-	return Config{IntervalMinutes: 180, VolumeMode: -1, SyncOnConnect: true, Notifications: true, Language: "fr"}
+	return Config{IntervalMinutes: 180, VolumeMode: -1, SyncOnConnect: true, Notifications: true, Language: "fr", AutoClock: true}
 }
 
 func configDir() string {
@@ -117,10 +120,11 @@ func loadConfig() Config {
 	if c.IntervalMinutes <= 0 {
 		c.IntervalMinutes = 180
 	}
-	switch c.VolumeMode {
-	case -1, 0, 1, 5, 15:
-	default:
+	if c.VolumeMode < -1 || c.VolumeMode > maxIntervalMinutes {
 		c.VolumeMode = -1
+	}
+	if c.IntervalMinutes > maxIntervalMinutes {
+		c.IntervalMinutes = maxIntervalMinutes
 	}
 	if c.Language != "en" {
 		c.Language = "fr"

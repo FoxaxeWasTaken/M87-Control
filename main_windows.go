@@ -22,7 +22,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const appVersion = "1.5.4"
+const appVersion = "1.6.0"
 const appTitle = "M87 Control"
 
 //go:embed ui.html
@@ -64,6 +64,7 @@ type UIState struct {
 	VolumeMode    int    `json:"volumeMode"`
 	Volume        int    `json:"volume"`
 	SyncOnConnect bool   `json:"syncOnConnect"`
+	AutoClock     bool   `json:"autoClock"`
 	Autostart     bool   `json:"autostart"`
 	Notifications bool   `json:"notifications"`
 	Syncing       bool   `json:"syncing"`
@@ -381,7 +382,7 @@ func (a *App) bind(wv webview2.WebView) {
 	wv.Bind("getState", func() UIState { return a.uiState() })
 
 	wv.Bind("setIntervalMinutes", func(m int) {
-		if m <= 0 {
+		if m <= 0 || m > maxIntervalMinutes {
 			return
 		}
 		a.updateConfig(func(c *Config) { c.IntervalMinutes = m })
@@ -392,6 +393,9 @@ func (a *App) bind(wv webview2.WebView) {
 	})
 
 	wv.Bind("setVolumeMode", func(m int) {
+		if m < -1 || m > maxIntervalMinutes {
+			return
+		}
 		a.updateConfig(func(c *Config) { c.VolumeMode = m })
 		a.mu.Lock()
 		a.lastVolTry = -1
@@ -415,6 +419,9 @@ func (a *App) bind(wv webview2.WebView) {
 			a.updateConfig(func(c *Config) { c.SyncOnConnect = on })
 		case "notifications":
 			a.updateConfig(func(c *Config) { c.Notifications = on })
+		case "autoClock":
+			a.updateConfig(func(c *Config) { c.AutoClock = on })
+			go a.refresh()
 		}
 		return nil
 	})
@@ -574,7 +581,12 @@ func (a *App) clockLoop() {
 	for {
 		select {
 		case <-t.C:
-			a.sendScreen("auto")
+			a.mu.Lock()
+			on := a.cfg.AutoClock
+			a.mu.Unlock()
+			if on {
+				a.sendScreen("auto")
+			}
 		case <-a.resetTimer:
 			if !t.Stop() {
 				select {
@@ -784,6 +796,7 @@ func (a *App) uiState() UIState {
 		VolumeMode:    a.cfg.VolumeMode,
 		Volume:        a.shownVolume(),
 		SyncOnConnect: a.cfg.SyncOnConnect,
+		AutoClock:     a.cfg.AutoClock,
 		Notifications: a.cfg.Notifications,
 		Autostart:     autostart,
 		Syncing:       a.syncing,
