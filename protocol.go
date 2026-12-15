@@ -1,8 +1,8 @@
 package main
 
-// Protocole du RK Royal Kludge M87.
-// Repris du projet open source rkm87-linux (github.com/vyrgozunqk/rkm87-linux),
-// identifiants USB/Bluetooth relevés sur le clavier d'Axel.
+// Royal Kludge RK M87 HID protocol.
+// Ported from rkm87-linux (github.com/vyrgozunqk/rkm87-linux); USB and Bluetooth IDs
+// and the extra profile bytes were measured on a real keyboard.
 
 import (
 	"fmt"
@@ -11,25 +11,24 @@ import (
 
 const (
 	rkVID       = 0x258A
-	rkPIDWired  = 0x01D6 // câble USB (0x01A2 sur d'autres révisions)
-	rkPIDDongle = 0x0150 // dongle 2.4 GHz
-	rkBTVID     = 0x046D // identifiant annoncé en Bluetooth
+	rkPIDWired  = 0x01D6 // other revisions use 0x01A2
+	rkPIDDongle = 0x0150
+	rkBTVID     = 0x046D // IDs reported over Bluetooth
 	rkBTPID     = 0xB35A
 
-	wiredReportID  = 0x09 // feature report (câble)
-	dongleReportID = 0x13 // output report (sans fil)
+	wiredReportID  = 0x09 // feature report
+	dongleReportID = 0x13 // output / input report
 	dongleSize     = 20
 	chunkSize      = 14
 	payloadSize    = 14
 
-	cmdSetScreen = 0x0B // heure + volume, identique filaire / sans fil
-	cmdGetStatus = 0x07 // sans fil : le clavier est-il allumé et éveillé ? (réponse octet 5 = 1)
+	cmdSetScreen = 0x0B // date, time and volume
+	cmdGetStatus = 0x07 // dongle only: reply byte 5 is 1 when the keyboard is awake
 
-	profileSize = 128 // profil d'éclairage / options
-	tableSize   = 420 // table de couleurs : 20 effets x 7 couleurs x RVB
+	profileSize = 128
+	tableSize   = 420 // 20 effects x 7 colors x RGB
 )
 
-// Commandes qui diffèrent entre câble et sans fil.
 type cmdSet struct{ setLED, getLED, setTab, getTab byte }
 
 var (
@@ -37,9 +36,6 @@ var (
 	wirelessCmds = cmdSet{setLED: 0x04, getLED: 0x44, setTab: 0x09, getTab: 0x49}
 )
 
-// ------------------------------------------------------------------ paquets
-
-// buildPayload construit les 14 octets de l'heure.
 func buildPayload(t time.Time, volume int) []byte {
 	volume = clamp(volume, 0, 100)
 	p := make([]byte, payloadSize)
@@ -51,12 +47,12 @@ func buildPayload(t time.Time, volume int) []byte {
 	p[7] = byte(t.Hour())
 	p[8] = byte(t.Minute())
 	p[9] = byte(t.Second())
-	p[10] = byte(t.Weekday()) // dimanche = 0
+	p[10] = byte(t.Weekday()) // Sunday = 0
 	return p
 }
 
-// wiredPacket : feature report filaire (size = taille totale, ID inclus).
-// dataLen est la longueur annoncée (pour une requête de lecture, la taille attendue).
+// wiredPacket builds a feature report of size bytes (report ID included). dataLen is the
+// announced length: the payload size, or for a read request the expected reply size.
 func wiredPacket(cmd byte, payload []byte, dataLen, size int) []byte {
 	return wiredPacketN(cmd, payload, dataLen, size, 1, 0)
 }
@@ -68,16 +64,16 @@ func wiredPacketN(cmd byte, payload []byte, dataLen, size, n, idx int) []byte {
 	b := make([]byte, size)
 	b[0] = wiredReportID
 	b[1] = cmd
-	b[4] = byte(n)   // nombre de paquets
-	b[5] = byte(idx) // index
+	b[4] = byte(n) // packet count
+	b[5] = byte(idx)
 	b[6] = byte(dataLen)
 	b[7] = byte(dataLen >> 8)
 	copy(b[8:], payload)
 	return b
 }
 
-// wiredPackets découpe une commande filaire quand elle ne tient pas dans un seul rapport
-// (interfaces à 65 octets : 57 octets utiles par paquet).
+// wiredPackets splits a command that doesn't fit in one report (a 65-byte report carries
+// 57 payload bytes).
 func wiredPackets(cmd byte, payload []byte, size int) [][]byte {
 	room := size - 8
 	if room <= 0 {
@@ -95,7 +91,7 @@ func wiredPackets(cmd byte, payload []byte, size int) [][]byte {
 	return out
 }
 
-// wirelessPackets découpe une commande en output reports de 20 octets (14 octets utiles).
+// wirelessPackets splits a command into 20-byte reports carrying 14 payload bytes each.
 func wirelessPackets(cmd byte, payload []byte, size int) [][]byte {
 	if size < dongleSize {
 		size = dongleSize
@@ -134,30 +130,26 @@ func buildDongleReport(payload []byte, size int) []byte {
 	return wirelessPackets(cmdSetScreen, payload, size)[0]
 }
 
-// ------------------------------------------------------------------ éclairage et options
-
-// Lighting : réglages lisibles / modifiables depuis l'interface.
+// Lighting holds the settings the UI can read and change.
 type Lighting struct {
-	Effect     int    `json:"effect"`     // 0 = éteint, 1..17
+	Effect     int    `json:"effect"`     // 0 = off, 1..17
 	Brightness int    `json:"brightness"` // 0..5
 	Speed      int    `json:"speed"`      // 0..4
-	Color      int    `json:"color"`      // 0..6 couleurs, 7 arc-en-ciel, 8 personnalisée
-	Custom     string `json:"custom"`     // "#rrggbb" si Color == 8
-	Debounce   int    `json:"debounce"`   // 1 (jeu) ou 4 (bureau) ms
-	Sleep      int    `json:"sleep"`      // 0 (jamais), 10, 20, 40, 60 min
-	ScreenLang int    `json:"screenLang"` // langue de l'écran : 0 chinois, 1 anglais, -1 inconnue (inchangée)
-	IdleScreen int    `json:"idleScreen"` // écran de veille : 1 heure, 2 image/GIF, -1 inconnu (inchangé)
+	Color      int    `json:"color"`      // 0..6 preset, 7 multicolor, 8 custom
+	Custom     string `json:"custom"`     // "#rrggbb" when Color == 8
+	Debounce   int    `json:"debounce"`   // ms: 1 (gaming) or 4 (office)
+	Sleep      int    `json:"sleep"`      // minutes, 0 = never
 }
 
-// Octets du profil relevés sur le clavier d'Axel en comparant trois lectures.
+// Profile bytes found by diffing raw reads. The keyboard reports the screen language and
+// page here but ignores writes to them, so they are never changed.
 const (
-	profScreenLang = 53 // 0 = chinois, 1 = anglais
-	profIdleScreen = 51 // 1 = heure, 2 = image / GIF
+	profScreenLang = 53 // 0 = Chinese, 1 = English
+	profScreenPage = 51 // 1 = clock, 2 = image
 	profSig0       = 126
-	profSig1       = 127 // le profil se termine par 5a a5
+	profSig1       = 127 // a valid profile ends with 5a a5
 )
 
-// validProfile : profil complet et intact (signature 5a a5 en fin de profil).
 func validProfile(p []byte) bool {
 	return len(p) >= profileSize && p[profSig0] == 0x5a && p[profSig1] == 0xa5
 }
@@ -181,20 +173,14 @@ func (l *Lighting) normalize() {
 	default:
 		l.Sleep = 10
 	}
-	if l.ScreenLang != 0 && l.ScreenLang != 1 {
-		l.ScreenLang = -1
-	}
-	if l.IdleScreen != 1 && l.IdleScreen != 2 {
-		l.IdleScreen = -1
-	}
 }
 
-// defaultProfile : profil complet tel que le construit rkm87-linux (si la lecture échoue).
+// defaultProfile mirrors rkm87-linux's fresh profile. Only used by tests: the app never writes a profile it couldn't read.
 func defaultProfile() []byte {
 	b := make([]byte, profileSize)
 	b[2], b[3] = 4, 4
 	b[24] = 10
-	b[profScreenLang], b[profIdleScreen] = 1, 1
+	b[profScreenLang], b[profScreenPage] = 1, 1
 	b[profSig0], b[profSig1] = 0x5a, 0xa5
 	for eff := 1; eff <= 20; eff++ {
 		o := 56 + eff*2
@@ -206,17 +192,11 @@ func defaultProfile() []byte {
 	return b
 }
 
-// parseProfile lit le profil (128 o) et, si fourni, la table de couleurs (420 o).
+// parseProfile decodes a profile and, when given, the color table (to detect custom colors).
 func parseProfile(p, tab []byte) Lighting {
-	l := Lighting{Effect: 1, Brightness: 5, Speed: 2, Color: colorRainbow, Debounce: 4, Sleep: 10, ScreenLang: -1, IdleScreen: -1}
+	l := Lighting{Effect: 1, Brightness: 5, Speed: 2, Color: colorRainbow, Debounce: 4, Sleep: 10}
 	if len(p) < profileSize {
 		return l
-	}
-	if v := int(p[profScreenLang]); v == 0 || v == 1 {
-		l.ScreenLang = v
-	}
-	if v := int(p[profIdleScreen]); v == 1 || v == 2 {
-		l.IdleScreen = v
 	}
 	switch {
 	case p[3] == 1 || p[3] == 4:
@@ -232,7 +212,7 @@ func parseProfile(p, tab []byte) Lighting {
 	if p[6] == 0 || eff == 0 || eff > 17 {
 		l.Effect, l.Brightness = 0, 0
 		if eff > 17 {
-			l.Effect, l.Brightness = 1, 5 // mode "touche par touche" non géré ici
+			l.Effect, l.Brightness = 1, 5 // per-key custom mode isn't supported
 		}
 		return l
 	}
@@ -256,7 +236,7 @@ func parseProfile(p, tab []byte) Lighting {
 	return l
 }
 
-// patchProfile modifie un profil existant (ou le profil par défaut) avec les réglages l.
+// patchProfile applies l to a profile read from the keyboard.
 func patchProfile(base []byte, l Lighting) []byte {
 	l.normalize()
 	p := make([]byte, profileSize)
@@ -267,32 +247,25 @@ func patchProfile(base []byte, l Lighting) []byte {
 	}
 	p[2], p[3] = byte(l.Debounce), byte(l.Debounce)
 	p[24] = byte(l.Sleep)
-	if l.ScreenLang >= 0 {
-		p[profScreenLang] = byte(l.ScreenLang)
-	}
-	if l.IdleScreen >= 0 {
-		p[profIdleScreen] = byte(l.IdleScreen)
-	}
 
 	off := l.Effect == 0 || l.Brightness == 0
 	pal := l.Color
 	if pal == colorCustom {
-		pal = 0 // la couleur perso est écrite dans l'emplacement 0 de l'effet
+		pal = 0 // the custom color is stored in the effect's slot 0
 	}
 	bright := l.Brightness * 4
 	eff := l.Effect
 	if off {
 		bright, eff = 0, 0
 	}
-	// Seuls les octets dont le rôle est connu sont modifiés : le profil contient aussi des
-	// réglages non documentés (dont la langue de l'écran). Les remettre à zéro faisait passer
-	// l'écran en chinois au redémarrage du clavier.
+	// Only known bytes are changed: the profile also holds undocumented settings, and
+	// zeroing them once switched the screen to Chinese after a power cycle.
 	wasCustom := p[9] == 1 || p[10] == 18 || p[10] == 19
 	p[6] = byte(bright)
 	p[7] = byte(l.Speed)
 	p[8] = byte(pal)
 	p[10] = byte(eff)
-	if wasCustom { // on quitte le mode touche par touche : on défait ce qu'il avait posé
+	if wasCustom { // leaving per-key mode: undo what it set
 		p[9], p[11], p[0x38], p[0x39] = 0, 0, 0, 0
 	}
 	slot := l.Effect
@@ -307,7 +280,7 @@ func patchProfile(base []byte, l Lighting) []byte {
 	return p
 }
 
-// patchColorTable s'assure que la couleur choisie est bien dans la table. Renvoie la table et si elle a changé.
+// patchColorTable makes sure the chosen color is in the table and reports whether it changed.
 func patchColorTable(tab []byte, l Lighting) ([]byte, bool) {
 	if l.Effect == 0 || l.Color == colorRainbow {
 		return tab, false
@@ -351,8 +324,6 @@ func patchColorTable(tab []byte, l Lighting) ([]byte, bool) {
 	return t, dirty
 }
 
-// ------------------------------------------------------------------ utilitaires
-
 func clamp(v, lo, hi int) int {
 	if v < lo {
 		return lo
@@ -372,14 +343,13 @@ func allZero(b []byte) bool {
 	return true
 }
 
-// ------------------------------------------------------------------ écran (image / GIF)
-
+// Screen image upload (USB cable only).
 const (
-	cmdDataPage     = 0x0C // filaire : un morceau de 512 octets d'une image
-	cmdGifParam     = 0x0D // filaire : début / fin / abandon d'un envoi
+	cmdDataPage     = 0x0C // one 512-byte page of a frame
+	cmdGifParam     = 0x0D // start / finish / abort
 	screenW         = 240
 	screenH         = 135
-	screenFrameSize = screenW * screenH * 2 // RGB565 gros-boutiste
+	screenFrameSize = screenW * screenH * 2 // RGB565, big-endian
 	screenChunk     = 512
 	screenMaxFrames = 100
 	screenReport    = 520
@@ -391,13 +361,11 @@ const (
 	gifAbort  = 2
 )
 
-// gifParamPayload : charge utile de la commande 0x0D (mode, nombre d'images, délai).
 func gifParamPayload(mode, frames, delayMs int) []byte {
 	return []byte{byte(mode&0x03) << 6, byte(frames), byte(frames >> 8), byte(delayMs), byte(delayMs >> 8)}
 }
 
-// screenPagePacket : rapport 0x0C de 520 octets contenant un morceau d'image.
-// [3] index d'image, [4] index du morceau, [5] somme de contrôle inversée, [6..7] longueur.
+// screenPagePacket: [3] frame index, [4] page index, [5] inverted checksum, [6..7] length.
 func screenPagePacket(frame, chunk int, data []byte) []byte {
 	b := make([]byte, screenReport)
 	b[0] = wiredReportID
@@ -415,7 +383,7 @@ func screenPagePacket(frame, chunk int, data []byte) []byte {
 	return b
 }
 
-// isScreenAck : accusé de réception de l'écran (rapport d'entrée 09 0A …), réussi si octet 3 = 1.
+// isScreenAck recognizes the screen's acknowledgment input report (09 0A …); byte 3 = 1 means OK.
 func isScreenAck(p []byte) (ack, ok bool) {
 	if len(p) >= 4 && p[0] == wiredReportID && p[1] == 0x0A {
 		return true, p[3] == 0x01

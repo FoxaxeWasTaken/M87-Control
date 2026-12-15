@@ -2,7 +2,7 @@
 
 package main
 
-// Volume système (Core Audio), configuration, démarrage automatique et journal.
+// System volume (Core Audio), config, autostart and log file.
 
 import (
 	"encoding/json"
@@ -18,8 +18,6 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
-
-// ------------------------------------------------------------------ volume
 
 var (
 	modOle32             = windows.NewLazySystemDLL("ole32.dll")
@@ -39,7 +37,7 @@ func comRelease(obj uintptr) {
 	}
 }
 
-// systemVolume renvoie le volume principal de Windows (0-100, 0 si muet).
+// systemVolume returns the master volume, 0-100 (0 when muted).
 func systemVolume() (int, bool) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -82,21 +80,19 @@ func systemVolume() (int, bool) {
 	return int(level*100 + 0.5), true
 }
 
-// ------------------------------------------------------------------ config
-
 type Config struct {
-	IntervalMinutes  int    `json:"interval_minutes"` // heure : fréquence de resynchronisation
-	AutoClock        bool   `json:"auto_clock"`       // remise à l'heure automatique activée
-	VolumeMode       int    `json:"volume_mode"`      // volume : -1 en direct, sinon minutes
-	VolumeOn         *bool  `json:"volume_on"`        // affichage du volume activé (nil = ancienne config)
+	IntervalMinutes  int    `json:"interval_minutes"`
+	AutoClock        bool   `json:"auto_clock"`
+	VolumeMode       int    `json:"volume_mode"` // -1 = live, otherwise minutes
+	VolumeOn         *bool  `json:"volume_on"`   // nil in configs older than 1.6.1
 	SyncOnConnect    bool   `json:"sync_on_connect"`
 	Notifications    bool   `json:"notifications"`
-	Language         string `json:"language"`            // "fr" ou "en"
-	ScreenMsPerChunk int    `json:"screen_ms_per_chunk"` // vitesse mesurée du dernier envoi d'image
-	LastLink         string `json:"last_link"`           // interface HID qui a fonctionné en dernier
+	Language         string `json:"language"`            // "fr" or "en"
+	ScreenMsPerChunk int    `json:"screen_ms_per_chunk"` // measured upload speed, for the ETA
+	LastLink         string `json:"last_link"`           // last HID interface that worked
 }
 
-const maxIntervalMinutes = 7 * 24 * 60 // durée personnalisée : jusqu'à 7 jours
+const maxIntervalMinutes = 7 * 24 * 60
 
 func defaultConfig() Config {
 	return Config{IntervalMinutes: 180, VolumeMode: -1, SyncOnConnect: true, Notifications: true, Language: "fr", AutoClock: true}
@@ -121,7 +117,7 @@ func loadConfig() Config {
 	if c.IntervalMinutes <= 0 {
 		c.IntervalMinutes = 180
 	}
-	if c.VolumeOn == nil { // config d'avant la 1.6.1 : « désactivé » était le mode 0
+	if c.VolumeOn == nil { // before 1.6.1, "off" was volume mode 0
 		on := c.VolumeMode != 0
 		c.VolumeOn = &on
 	}
@@ -142,11 +138,9 @@ func saveConfig(c Config) {
 	os.WriteFile(filepath.Join(configDir(), "config.json"), data, 0o644)
 }
 
-// ------------------------------------------------------------------ démarrage auto
-
 const runKey = `Software\Microsoft\Windows\CurrentVersion\Run`
 const runValue = "M87 Control"
-const oldRunValue = "RK Clock Sync" // ancienne version
+const oldRunValue = "RK Clock Sync" // name before the rename
 
 func autostartEnabled() bool {
 	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
@@ -178,8 +172,6 @@ func setAutostart(on bool) error {
 	}
 	return k.SetStringValue(runValue, fmt.Sprintf(`"%s" --tray`, exe))
 }
-
-// ------------------------------------------------------------------ journal
 
 var logMu sync.Mutex
 

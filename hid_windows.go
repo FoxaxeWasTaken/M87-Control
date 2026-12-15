@@ -2,7 +2,7 @@
 
 package main
 
-// Accès HID natif Windows (SetupAPI + hid.dll), sans dépendance externe.
+// Native Windows HID access (SetupAPI + hid.dll).
 
 import (
 	"errors"
@@ -62,7 +62,6 @@ type hidpCaps struct {
 	Counts                          [10]uint16
 }
 
-// HIDInfo décrit une interface HID présente sur le PC.
 type HIDInfo struct {
 	Path                   string
 	VID, PID               uint16
@@ -72,13 +71,12 @@ type HIDInfo struct {
 	Bluetooth              bool
 }
 
-// Connection : comment le clavier est relié au PC.
 type Connection int
 
 const (
 	ConnNone Connection = iota
 	ConnBluetooth
-	ConnDongleOff // dongle branché, clavier éteint ou en veille
+	ConnDongleOff // dongle plugged in, keyboard off or asleep
 	ConnDongle
 	ConnCable
 )
@@ -91,11 +89,9 @@ func (c Connection) Key() string {
 	return [...]string{"none", "bluetooth", "dongleOff", "dongle", "cable"}[c]
 }
 
-// CanSend : peut-on envoyer des commandes au clavier dans ce mode ?
-// En Bluetooth, le M87 n'expose pas son canal de configuration : rien ne peut lui être envoyé.
+// CanSend reports whether commands can be sent. Over Bluetooth the M87 doesn't expose its
+// configuration interface.
 func (c Connection) CanSend() bool { return c == ConnCable || c == ConnDongle }
-
-// ------------------------------------------------------------------ énumération
 
 func openHID(path string, access, flags uint32) (windows.Handle, error) {
 	p, err := windows.UTF16PtrFromString(path)
@@ -133,7 +129,7 @@ func enumerateHID() ([]HIDInfo, error) {
 			continue
 		}
 		buf := make([]uint64, (need+7)/8+1)
-		*(*uint32)(unsafe.Pointer(&buf[0])) = 8 // cbSize de SP_DEVICE_INTERFACE_DETAIL_DATA_W (64 bits)
+		*(*uint32)(unsafe.Pointer(&buf[0])) = 8 // cbSize of SP_DEVICE_INTERFACE_DETAIL_DATA_W on amd64
 		r, _, _ = procSetupDiGetIfaceDetail.Call(set, uintptr(unsafe.Pointer(&did)),
 			uintptr(unsafe.Pointer(&buf[0])), uintptr(need), 0, 0)
 		if r == 0 {
@@ -176,7 +172,6 @@ func describe(path string) (HIDInfo, bool) {
 		procHidDFreePreparsedData.Call(pp)
 	}
 
-	// Le nom n'est lu que pour les périphériques susceptibles d'être le clavier.
 	if info.VID == rkVID || info.Bluetooth {
 		var name [128]uint16
 		if r, _, _ := procHidDGetProductString.Call(uintptr(h), uintptr(unsafe.Pointer(&name[0])),
@@ -191,7 +186,7 @@ func isRK(i HIDInfo) bool {
 	if i.VID == rkVID {
 		return true
 	}
-	// En Bluetooth, le M87 se présente avec l'identifiant 046D:B35A (relevé sur le clavier d'Axel).
+	// Over Bluetooth the M87 reports 046D:B35A.
 	if i.Bluetooth && i.VID == rkBTVID && i.PID == rkBTPID {
 		return true
 	}
@@ -199,9 +194,8 @@ func isRK(i HIDInfo) bool {
 	return strings.Contains(p, "M87") || strings.Contains(p, "ROYAL KLUDGE")
 }
 
-// detect détermine le mode de connexion.
-// Priorité : câble > Bluetooth > dongle. Le dongle reste listé tant qu'il est branché,
-// alors que les collections HID Bluetooth n'existent que pendant une connexion active.
+// detect picks the connection mode: cable > Bluetooth > dongle. The dongle stays listed while
+// plugged in, whereas Bluetooth HID collections only exist during an active connection.
 func detect(list []HIDInfo) (Connection, []HIDInfo) {
 	var cable, dongle, bt []HIDInfo
 	for _, i := range list {
@@ -229,14 +223,12 @@ func detect(list []HIDInfo) (Connection, []HIDInfo) {
 	return ConnNone, nil
 }
 
-// ------------------------------------------------------------------ E/S avec délai d'attente
-//
-// HidD_GetFeature / HidD_SetFeature peuvent rester bloqués indéfiniment si le clavier ne
-// répond pas : chaque appel a donc un délai d'attente, et les lectures sont asynchrones.
+// HidD_GetFeature / HidD_SetFeature can block forever when the keyboard doesn't answer, so
+// every call runs with a deadline and reads are overlapped.
 
 const ioTimeout = 2 * time.Second
 
-// pendingIO garde en vie les tampons d'une opération annulée qui ne s'est pas encore terminée.
+// pendingIO keeps the buffers of cancelled, still-running operations alive.
 var (
 	pendingMu sync.Mutex
 	pendingIO []any
@@ -247,13 +239,12 @@ type asyncOp struct {
 	buf []byte
 }
 
-// device : handle ouvert en mode asynchrone sur une interface HID.
 type device struct {
 	path  string
-	h     windows.Handle // handle asynchrone : lecture des réponses
+	h     windows.Handle // overlapped handle, used to read replies
 	ev    windows.Handle
-	sh    windows.Handle // handle synchrone réutilisé pour les envois en rafale (image)
-	stuck bool           // un appel sur sh n'est jamais revenu : ne pas le fermer
+	sh    windows.Handle // synchronous handle reused for burst writes (image upload)
+	stuck bool           // a call on sh never returned: don't close it
 }
 
 func openDevice(path string) (*device, error) {
@@ -280,8 +271,8 @@ func (d *device) Close() {
 	}
 }
 
-// setFeatureFast : comme setFeature, mais sur un handle ouvert une seule fois.
-// Pour l'image, rouvrir le clavier à chacun des milliers de morceaux coûtait cher.
+// setFeatureFast is setFeature on a handle opened once: reopening the device for each of the
+// thousands of image pages was costly.
 func (d *device) setFeatureFast(data []byte) error {
 	if d.stuck {
 		return errNoReply
@@ -306,18 +297,18 @@ func (d *device) setFeatureFast(data []byte) error {
 	select {
 	case err := <-done:
 		if err != nil {
-			logf("HID SetFeature refusé sur %s : %v", d.path, err)
+			logf("HID SetFeature rejected on %s: %v", d.path, err)
 			return errRejected
 		}
 		return nil
 	case <-time.After(ioTimeout):
 		d.stuck = true
-		logf("HID SetFeature sans réponse sur %s", d.path)
+		logf("HID SetFeature timed out on %s", d.path)
 		return errNoReply
 	}
 }
 
-// finish attend la fin d'une opération lancée sur op ; l'annule au-delà du délai.
+// finish waits for op and cancels it after the timeout.
 func (d *device) finish(op *asyncOp, started error, timeout time.Duration) (uint32, error) {
 	var n uint32
 	if started != nil && started != windows.ERROR_IO_PENDING {
@@ -328,7 +319,7 @@ func (d *device) finish(op *asyncOp, started error, timeout time.Duration) (uint
 		windows.CancelIoEx(d.h, &op.ov)
 		if r2, _ := windows.WaitForSingleObject(op.ov.HEvent, 300); r2 != windows.WAIT_OBJECT_0 {
 			pendingMu.Lock()
-			pendingIO = append(pendingIO, op) // ne pas libérer un tampon encore utilisé par Windows
+			pendingIO = append(pendingIO, op) // Windows may still write to this buffer
 			pendingMu.Unlock()
 		}
 		return 0, errNoReply
@@ -346,8 +337,8 @@ func (d *device) newOp(buf []byte) *asyncOp {
 	return op
 }
 
-// hidSyncCall exécute un appel HidD_* (synchrone, ceux qui ont fait leurs preuves) sur son
-// propre handle, dans une goroutine : au-delà du délai on abandonne l'attente au lieu de bloquer.
+// hidSyncCall runs a synchronous HidD_* call on its own handle in a goroutine and stops
+// waiting after the timeout. (Raw overlapped IOCTLs were rejected by the keyboard.)
 func hidSyncCall(path, what string, fn func(h windows.Handle) (uintptr, error)) error {
 	done := make(chan error, 1)
 	go func() {
@@ -369,12 +360,12 @@ func hidSyncCall(path, what string, fn func(h windows.Handle) (uintptr, error)) 
 	select {
 	case err := <-done:
 		if err != nil {
-			logf("HID %s refusé sur %s : %v", what, path, err)
+			logf("HID %s rejected on %s: %v", what, path, err)
 			return errRejected
 		}
 		return nil
 	case <-time.After(ioTimeout):
-		logf("HID %s sans réponse sur %s", what, path)
+		logf("HID %s timed out on %s", what, path)
 		return errNoReply
 	}
 }
@@ -425,13 +416,11 @@ func (d *device) read(size int, timeout time.Duration) ([]byte, error) {
 	return op.buf[:n], nil
 }
 
-// ------------------------------------------------------------------ liens
-
-// link : une interface HID et la façon de lui parler.
+// link is a HID interface and the report format used to talk to it.
 type link struct {
 	conn  Connection
 	info  HIDInfo
-	wired bool // feature reports 0x09 (câble) ou output reports 0x13 (sans fil)
+	wired bool // feature reports 0x09 (cable) or output reports 0x13 (wireless)
 	size  int
 }
 
@@ -449,8 +438,7 @@ func linksFor(conn Connection, targets []HIDInfo) []link {
 	for _, i := range targets {
 		switch conn {
 		case ConnCable:
-			// On n'utilise que la taille déclarée par l'interface : un rapport trop long
-			// serait tronqué sans erreur.
+			// Only the size declared by the interface: a longer report is silently truncated.
 			if int(i.FeatLen) >= 8+payloadSize {
 				out = append(out, link{conn, i, true, int(i.FeatLen)})
 			}
@@ -459,8 +447,8 @@ func linksFor(conn Connection, targets []HIDInfo) []link {
 				out = append(out, link{conn, i, false, max(int(i.OutLen), dongleSize)})
 			}
 		case ConnBluetooth:
-			// Essai : format sans fil puis filaire sur les interfaces "constructeur" exposées en
-			// Bluetooth. Windows refuse d'office un format que l'interface ne déclare pas.
+			// Unreachable while CanSend excludes Bluetooth; kept so BT can be retried if a
+			// firmware ever exposes the vendor interface. Windows rejects undeclared formats.
 			if i.UsagePage < 0xFF00 {
 				continue
 			}
@@ -477,9 +465,9 @@ func linksFor(conn Connection, targets []HIDInfo) []link {
 }
 
 var (
-	hidSem     = make(chan struct{}, 1) // une seule conversation avec le clavier à la fois
-	goodLink   string                   // dernier lien qui a fonctionné (mémorisé entre deux démarrages)
-	onGoodLink func(string)             // appelé quand il change, pour l'enregistrer
+	hidSem     = make(chan struct{}, 1) // one conversation with the keyboard at a time
+	goodLink   string                   // last working link, persisted across restarts
+	onGoodLink func(string)
 )
 
 func setGoodLink(id string) {
@@ -503,7 +491,7 @@ func lockHID(wait time.Duration) bool {
 
 func unlockHID() { <-hidSem }
 
-// withLink essaie fn sur chaque lien possible (le dernier qui a marché d'abord).
+// withLink tries fn on each candidate link, last working one first.
 func withLink(fn func(l link) error) (Connection, error) {
 	if !lockHID(8 * time.Second) {
 		return ConnNone, errBusy
@@ -542,7 +530,6 @@ func withLink(fn func(l link) error) (Connection, error) {
 	return conn, errRejected
 }
 
-// send envoie une commande d'écriture.
 func (l link) send(cmd byte, payload []byte) error {
 	d, err := openDevice(l.info.Path)
 	if err != nil {
@@ -580,7 +567,7 @@ func (l link) sendOn(d *device, cmd byte, payload []byte) error {
 	return nil
 }
 
-// query envoie une requête de lecture et renvoie n octets de réponse.
+// query sends a read request and returns n reply bytes.
 func (l link) query(cmd byte, n int) ([]byte, error) {
 	d, err := openDevice(l.info.Path)
 	if err != nil {
@@ -591,7 +578,7 @@ func (l link) query(cmd byte, n int) ([]byte, error) {
 		if err := d.setFeature(wiredPacket(cmd, nil, n, l.size)); err != nil {
 			return nil, err
 		}
-		// La réponse arrive en un ou plusieurs rapports (index en octet 5, longueur en 6-7).
+		// The reply may span several reports (index in byte 5, length in 6-7).
 		chunks := map[int][]byte{}
 		total := 0
 		for tries := 0; total < n && tries < n/max(l.size-8, 1)+4; tries++ {
@@ -623,7 +610,7 @@ func (l link) query(cmd byte, n int) ([]byte, error) {
 		return out[:n], nil
 	}
 
-	// Sans fil : le même handle (ouvert avant l'envoi) reçoit la réponse en plusieurs morceaux.
+	// Wireless: the handle was opened before sending, so it receives the reply chunks.
 	if err := l.sendOn(d, cmd, nil); err != nil {
 		return nil, err
 	}
@@ -659,7 +646,6 @@ func (l link) query(cmd byte, n int) ([]byte, error) {
 	return out[:n], nil
 }
 
-// status demande au dongle si le clavier est allumé (commande 0x07).
 func (l link) status() (bool, error) {
 	d, err := openDevice(l.info.Path)
 	if err != nil {
@@ -682,7 +668,6 @@ func (l link) status() (bool, error) {
 	return false, errNoReply
 }
 
-// awake : le clavier répond-il derrière le dongle ?
 func awake(links []link) bool {
 	for _, l := range links {
 		on, err := l.status()
@@ -691,7 +676,7 @@ func awake(links []link) bool {
 			return on
 		}
 		if errors.Is(err, errNoReply) {
-			return false // la bonne interface a été trouvée mais personne ne répond
+			return false // right interface, but the keyboard doesn't answer
 		}
 	}
 	return false
@@ -709,9 +694,7 @@ func uniqueSizes(s ...int) []int {
 	return out
 }
 
-// ------------------------------------------------------------------ opérations
-
-// detectNow : mode de connexion actuel, en vérifiant que le clavier répond derrière le dongle.
+// detectNow returns the connection mode, checking that the keyboard answers behind the dongle.
 func detectNow() Connection {
 	list, err := enumerateHID()
 	if err != nil {
@@ -731,13 +714,11 @@ func detectNow() Connection {
 	return c
 }
 
-// syncScreen envoie l'heure t et le volume au clavier.
 func syncScreen(t time.Time, volume int) (Connection, error) {
 	payload := buildPayload(t, volume)
 	return withLink(func(l link) error { return l.send(cmdSetScreen, payload) })
 }
 
-// readLighting lit les réglages actuels du clavier.
 func readLighting() (Lighting, Connection, error) {
 	var res Lighting
 	conn, err := withLink(func(l link) error {
@@ -746,25 +727,23 @@ func readLighting() (Lighting, Connection, error) {
 			return err
 		}
 		if !validProfile(prof) {
-			logf("profil lu sans signature via %s : % x", l.id(), prof)
+			logf("profile without signature via %s: % x", l.id(), prof)
 			return errNoReply
 		}
-		tab, _ := l.query(l.cmds().getTab, tableSize) // facultatif
+		tab, _ := l.query(l.cmds().getTab, tableSize) // optional
 		res = parseProfile(prof, tab)
 		return nil
 	})
 	return res, conn, err
 }
 
-// applyLighting écrit les réglages. Si le profil actuel est lisible on le complète,
-// sinon on envoie un profil complet (comme rkm87-linux) : l'écriture ne dépend pas de la lecture.
+// applyLighting writes the settings on top of the profile just read from the keyboard.
 func applyLighting(want Lighting) (Connection, error) {
 	return withLink(func(l link) error {
 		prof, err := l.query(l.cmds().getLED, profileSize)
 		if err != nil || !validProfile(prof) {
-			// Sans un profil actuel intact (signature 5a a5), on risquerait d'écraser des réglages
-			// inconnus : on n'écrit rien.
-			logf("profil illisible ou incomplet via %s (%v) : rien n'est écrit", l.id(), err)
+			// Without an intact profile we could overwrite undocumented settings: write nothing.
+			logf("unreadable profile via %s (%v): nothing written", l.id(), err)
 			if err == nil {
 				err = errNoReply
 			}
@@ -783,15 +762,14 @@ func applyLighting(want Lighting) (Connection, error) {
 			}
 		}
 		if err := l.send(l.cmds().setLED, patchProfile(prof, want)); err != nil {
-			logf("écriture profil refusée via %s (feat %d, out %d) : %v", l.id(), l.info.FeatLen, l.info.OutLen, err)
+			logf("profile write rejected via %s (feat %d, out %d): %v", l.id(), l.info.FeatLen, l.info.OutLen, err)
 			return err
 		}
-		logf("réglages appliqués (%s, %s) : %+v", l.conn.Key(), l.id(), want)
+		logf("settings applied (%s, %s): %+v", l.conn.Key(), l.id(), want)
 		return nil
 	})
 }
 
-// diagnostic : texte décrivant les interfaces liées au clavier.
 func diagnostic() string {
 	var b strings.Builder
 	list, err := enumerateHID()
@@ -812,13 +790,10 @@ func diagnostic() string {
 	return b.String()
 }
 
-// ------------------------------------------------------------------ écran : envoi d'image / GIF
-
 var errCableOnly = tErr("err.cableOnly")
 var errCancelled = tErr("err.cancelled")
 var errScreenAck = tErr("err.screenAck")
 
-// waitAck attend l'accusé de réception de l'écran sur le handle d.
 func waitAck(d *device, inLen int, timeout time.Duration) ([]byte, error) {
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
@@ -833,7 +808,7 @@ func waitAck(d *device, inLen int, timeout time.Duration) ([]byte, error) {
 	return nil, errNoReply
 }
 
-// drain vide les rapports d'entrée en attente.
+// drain discards pending input reports.
 func drain(d *device, inLen int) {
 	for i := 0; i < 64; i++ {
 		if _, err := d.read(inLen, 20*time.Millisecond); err != nil {
@@ -842,7 +817,7 @@ func drain(d *device, inLen int) {
 	}
 }
 
-// uploadScreen envoie des images RGB565 (240x135) à l'écran du clavier. Câble USB uniquement.
+// uploadScreen sends RGB565 240x135 frames to the screen (USB cable only).
 func uploadScreen(frames [][]byte, delayMs int, progress func(done, total int), cancelled func() bool) (msPerChunk int, err error) {
 	if len(frames) == 0 {
 		return 0, errRejected
@@ -882,7 +857,7 @@ func uploadScreen(frames [][]byte, delayMs int, progress func(done, total int), 
 		}
 		last = err
 		if !errors.Is(err, errRejected) {
-			break // le bon lien a été trouvé mais l'envoi a échoué en cours de route
+			break // right link, but the upload failed midway
 		}
 	}
 	return 0, last
@@ -902,17 +877,16 @@ func uploadOn(l link, frames [][]byte, delayMs int, progress func(done, total in
 		waitAck(d, inLen, time.Second)
 	}
 
-	// 1. début de l'envoi
 	if err := d.setFeatureFast(wiredPacket(cmdGifParam, gifParamPayload(gifStart, len(frames), delayMs), 5, l.size)); err != nil {
 		return 0, err
 	}
 	if _, err := waitAck(d, inLen, 3*time.Second); err != nil {
-		logf("écran : pas d'accusé au démarrage via %s : %v", l.id(), err)
-		return 0, errRejected // pas d'accusé : ce n'est sans doute pas la bonne interface
+		logf("screen: no ack at start via %s: %v", l.id(), err)
+		return 0, errRejected // probably not the right interface
 	}
-	logf("écran : envoi de %d image(s), %d ms, via %s", len(frames), delayMs, l.id())
+	logf("screen: sending %d frame(s), %d ms, via %s", len(frames), delayMs, l.id())
 
-	// 2. les morceaux de 512 octets, chacun confirmé par l'écran
+	// Each 512-byte page is acknowledged by the screen before the next one.
 	perFrame := (screenFrameSize + screenChunk - 1) / screenChunk
 	total, done := len(frames)*perFrame, 0
 	start := time.Now()
@@ -943,7 +917,7 @@ func uploadOn(l link, frames [][]byte, delayMs int, progress func(done, total in
 				ackTime += time.Since(t1)
 			}
 			if !ok {
-				logf("écran : morceau %d de l'image %d non confirmé", ci, fi+1)
+				logf("screen: page %d of frame %d not acknowledged", ci, fi+1)
 				abort()
 				return 0, errScreenAck
 			}
@@ -952,17 +926,16 @@ func uploadOn(l link, frames [][]byte, delayMs int, progress func(done, total in
 		}
 	}
 
-	// 3. fin de l'envoi
 	d.setFeatureFast(wiredPacket(cmdGifParam, gifParamPayload(gifFinish, len(frames), delayMs), 5, l.size))
 	waitAck(d, inLen, 3*time.Second)
 	ms := int(time.Since(start).Milliseconds()) / max(total, 1)
-	logf("écran : envoi terminé en %s (%d morceaux, %d ms/morceau : envoi %d ms, attente accusé %d ms)",
+	logf("screen: upload done in %s (%d pages, %d ms/page: send %d ms, ack wait %d ms)",
 		time.Since(start).Round(time.Second), total, ms,
 		sendTime.Milliseconds()/int64(max(total, 1)), ackTime.Milliseconds()/int64(max(total, 1)))
 	return ms, nil
 }
 
-// readRawProfile lit le profil de 128 octets tel quel (outil de diagnostic).
+// readRawProfile returns the 128-byte profile as is (diagnostics).
 func readRawProfile() ([]byte, Connection, error) {
 	var out []byte
 	conn, err := withLink(func(l link) error {
@@ -976,7 +949,6 @@ func readRawProfile() ([]byte, Connection, error) {
 	return out, conn, err
 }
 
-// hexDump : 16 octets par ligne avec leur position, pour comparer deux profils.
 func hexDump(b []byte) string {
 	var sb strings.Builder
 	for i := 0; i < len(b); i += 16 {

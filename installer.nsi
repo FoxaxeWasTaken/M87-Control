@@ -16,19 +16,19 @@ SetCompressor /SOLID lzma
 BrandingText "${APPNAME} ${VERSION}"
 
 VIProductVersion "1.6.2.0"
-VIAddVersionKey /LANG=1036 "ProductName" "${APPNAME}"
-VIAddVersionKey /LANG=1036 "FileDescription" "Installation de ${APPNAME}"
-VIAddVersionKey /LANG=1036 "FileVersion" "${VERSION}"
-VIAddVersionKey /LANG=1036 "ProductVersion" "${VERSION}"
-VIAddVersionKey /LANG=1036 "LegalCopyright" "Axel"
+VIAddVersionKey /LANG=1033 "ProductName" "${APPNAME}"
+VIAddVersionKey /LANG=1033 "FileDescription" "${APPNAME} Setup"
+VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}"
+VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION}"
+VIAddVersionKey /LANG=1033 "LegalCopyright" "Axel"
 
 !define MUI_ICON "res\app.ico"
 !define MUI_UNICON "res\app.ico"
 !define MUI_ABORTWARNING
 !define MUI_COMPONENTSPAGE_NODESC
-!define MUI_WELCOMEPAGE_TEXT "Cet assistant va installer ${APPNAME}, pour régler l'horloge, l'éclairage et les options de ton clavier RK M87.$\r$\n$\r$\nS'il est installé, l'ancien « RK Clock Sync » sera retiré.$\r$\n$\r$\nAucun droit administrateur n'est nécessaire.$\r$\n$\r$\nFerme le logiciel RK officiel avant d'utiliser ${APPNAME}."
+!define MUI_WELCOMEPAGE_TEXT "$(WelcomeText)"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXENAME}"
-!define MUI_FINISHPAGE_RUN_TEXT "Lancer ${APPNAME}"
+!define MUI_FINISHPAGE_RUN_TEXT "$(RunText)"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_COMPONENTS
@@ -37,7 +37,20 @@ VIAddVersionKey /LANG=1036 "LegalCopyright" "Axel"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
+; Picked from the Windows display language; English otherwise.
+!insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "French"
+
+LangString WelcomeText ${LANG_ENGLISH} "This wizard will install ${APPNAME} to set the clock, lighting and options of your RK M87 keyboard.$\r$\n$\r$\nThe old $\"RK Clock Sync$\" will be removed if installed.$\r$\n$\r$\nNo administrator rights are needed.$\r$\n$\r$\nClose the official RK software before using ${APPNAME}."
+LangString WelcomeText ${LANG_FRENCH} "Cet assistant va installer ${APPNAME}, pour régler l'horloge, l'éclairage et les options de ton clavier RK M87.$\r$\n$\r$\nS'il est installé, l'ancien « RK Clock Sync » sera retiré.$\r$\n$\r$\nAucun droit administrateur n'est nécessaire.$\r$\n$\r$\nFerme le logiciel RK officiel avant d'utiliser ${APPNAME}."
+LangString RunText ${LANG_ENGLISH} "Launch ${APPNAME}"
+LangString RunText ${LANG_FRENCH} "Lancer ${APPNAME}"
+LangString SecMainName ${LANG_ENGLISH} "${APPNAME} (required)"
+LangString SecMainName ${LANG_FRENCH} "${APPNAME} (requis)"
+LangString SecAutostartName ${LANG_ENGLISH} "Start with Windows"
+LangString SecAutostartName ${LANG_FRENCH} "Lancer au démarrage de Windows"
+LangString SecDesktopName ${LANG_ENGLISH} "Desktop shortcut"
+LangString SecDesktopName ${LANG_FRENCH} "Raccourci sur le Bureau"
 
 Function StopApp
   nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM ${EXENAME}'
@@ -51,10 +64,10 @@ Function un.StopApp
   Sleep 400
 FunctionEnd
 
-Section "${APPNAME} (requis)" SecMain
+Section "$(SecMainName)" SecMain
   SectionIn RO
   Call StopApp
-  ; --- retrait de l'ancienne version « RK Clock Sync » ---
+  ; Remove the pre-rename "RK Clock Sync" install.
   nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM RKClockSync.exe'
   Pop $0
   DeleteRegValue HKCU "${RUNKEY}" "RK Clock Sync"
@@ -67,7 +80,8 @@ Section "${APPNAME} (requis)" SecMain
   RMDir /r "$APPDATA\RK Clock Sync"
   SetOutPath "$INSTDIR"
   File "${EXENAME}"
-  WriteUninstaller "$INSTDIR\Desinstaller.exe"
+  Delete "$INSTDIR\Desinstaller.exe" ; former uninstaller name
+  WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\${APPNAME}.lnk" "$INSTDIR\${EXENAME}"
 
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayName" "${APPNAME}"
@@ -75,17 +89,17 @@ Section "${APPNAME} (requis)" SecMain
   WriteRegStr HKCU "${UNINSTKEY}" "Publisher" "Axel"
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayIcon" "$INSTDIR\${EXENAME}"
   WriteRegStr HKCU "${UNINSTKEY}" "InstallLocation" "$INSTDIR"
-  WriteRegStr HKCU "${UNINSTKEY}" "UninstallString" '"$INSTDIR\Desinstaller.exe"'
+  WriteRegStr HKCU "${UNINSTKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${UNINSTKEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTKEY}" "NoRepair" 1
   WriteRegDWORD HKCU "${UNINSTKEY}" "EstimatedSize" 6000
 SectionEnd
 
-Section "Lancer au démarrage de Windows" SecAutostart
+Section "$(SecAutostartName)" SecAutostart
   WriteRegStr HKCU "${RUNKEY}" "${APPNAME}" '"$INSTDIR\${EXENAME}" --tray'
 SectionEnd
 
-Section /o "Raccourci sur le Bureau" SecDesktop
+Section /o "$(SecDesktopName)" SecDesktop
   CreateShortcut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\${EXENAME}"
 SectionEnd
 
@@ -96,6 +110,7 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\${APPNAME}.lnk"
   Delete "$DESKTOP\${APPNAME}.lnk"
   Delete "$INSTDIR\${EXENAME}"
+  Delete "$INSTDIR\Uninstall.exe"
   Delete "$INSTDIR\Desinstaller.exe"
   RMDir "$INSTDIR"
   RMDir /r "$APPDATA\${APPNAME}"

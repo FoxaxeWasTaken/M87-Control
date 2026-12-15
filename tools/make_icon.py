@@ -10,7 +10,7 @@ def draw(size, off=False):
     s=cairo.ImageSurface(cairo.FORMAT_ARGB32,size,size); c=cairo.Context(s)
     k=size/64.0; c.scale(k,k)
     small = size<=20
-    # bord doré
+    # gold border
     g=cairo.LinearGradient(0,0,64,64)
     if off: g.add_color_stop_rgb(0,.75,.75,.75); g.add_color_stop_rgb(1,.45,.45,.45)
     else:   g.add_color_stop_rgb(0,.945,.824,.478); g.add_color_stop_rgb(1,.66,.52,.12)

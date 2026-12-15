@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<!-- La page n'a besoin de rien d'extérieur : aucune ressource ni connexion réseau n'est autorisée. -->
+<!-- Fully self-contained: no external resource or network access is allowed. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>M87 Control</title>
 <style>
@@ -38,7 +38,7 @@
   button { cursor: pointer; border: 0; background: none; }
   :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
-  /* ---------- en-tête ---------- */
+  /* ---------- header ---------- */
   header {
     padding: 18px 22px 0;
     background:
@@ -81,7 +81,7 @@
   }
   .rule { height: 1px; background: var(--line); }
 
-  /* ---------- contenu ---------- */
+  /* ---------- content ---------- */
   main { flex: 1; overflow-y: auto; padding: 18px 22px 22px; }
   main::-webkit-scrollbar { width: 10px; }
   main::-webkit-scrollbar-thumb { background: #2a2a2f; border-radius: 10px; border: 3px solid var(--bg); }
@@ -100,7 +100,7 @@
   .card h2::before { content: ""; width: 3px; height: 12px; border-radius: 2px; background: var(--red); }
   .hint { color: var(--muted); font-size: 12px; }
 
-  /* horloge */
+  /* clock */
   .hero { display: flex; align-items: center; gap: 18px; }
   .clock { flex: 1; }
   .time {
@@ -115,7 +115,7 @@
   .last .ok { color: var(--gold); }
   .last .ko { color: var(--red-2); }
 
-  /* boutons */
+  /* buttons */
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
     height: 38px; padding: 0 18px; border-radius: 10px; font-weight: 600;
@@ -137,7 +137,7 @@
     background: linear-gradient(180deg, rgba(10,10,11,0), var(--bg) 40%);
   }
 
-  /* puces de choix */
+  /* chips */
   .chips { display: grid; gap: 8px; }
   .chips.c3 { grid-template-columns: repeat(3, 1fr); }
   .chips.c4 { grid-template-columns: repeat(4, 1fr); }
@@ -167,7 +167,7 @@
   .chip:hover { border-color: var(--line-2); color: var(--text); }
   .chip.on { background: var(--gold-dim); border-color: var(--gold); color: var(--gold-2); font-weight: 600; }
 
-  /* interrupteurs */
+  /* switches */
   .row { display: flex; align-items: center; gap: 14px; padding: 10px 0; }
   .row + .row { border-top: 1px solid var(--line); }
   .row .txt { flex: 1; }
@@ -186,7 +186,7 @@
   .switch input:checked + i { background: var(--red); border-color: var(--red); }
   .switch input:checked + i::after { transform: translateX(18px); background: #fff; }
 
-  /* curseurs */
+  /* sliders */
   .slider { margin: 4px 0 14px; }
   .slider .lbl { display: flex; justify-content: space-between; margin-bottom: 8px; }
   .slider .lbl b { font-weight: 600; }
@@ -202,7 +202,7 @@
   }
   .ticks { display: flex; justify-content: space-between; color: var(--faint); font-size: 11px; margin-top: 2px; padding: 0 3px; }
 
-  /* couleurs */
+  /* colors */
   .swatches { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   .sw {
     width: 32px; height: 32px; border-radius: 50%; position: relative;
@@ -217,7 +217,7 @@
   .sw.custom input { position: absolute; inset: -8px; width: 50px; height: 50px; opacity: 0; cursor: pointer; }
   .sep { width: 1px; height: 24px; background: var(--line-2); margin: 0 2px; }
 
-  /* bandeaux */
+  /* banners */
   .notice {
     display: flex; gap: 10px; align-items: flex-start; padding: 11px 14px; border-radius: 10px; margin-bottom: 14px;
     background: var(--panel-2); border: 1px solid var(--line-2); font-size: 12.5px; color: #d6d6da;
@@ -242,7 +242,7 @@
 
   .kb-preview { width: 100%; aspect-ratio: 18.9 / 6.9; display: block; border-radius: 10px; background: #08080a; }
 
-  /* écran */
+  /* screen */
   .drop {
     position: relative; aspect-ratio: 240 / 135; border-radius: 12px; overflow: hidden; cursor: pointer;
     background: repeating-conic-gradient(#141416 0 25%, #18181b 0 50%) 0 0 / 22px 22px;
@@ -321,7 +321,7 @@
 <div class="rule"></div>
 
 <main>
-  <!-- ================= HORLOGE ================= -->
+  <!-- ================= CLOCK ================= -->
   <section class="tab active" id="tab-clock">
     <div class="notice warn hidden" id="clockNotice">
       <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.5 15 14H1L8 1.5Zm-.75 4.5v4h1.5V6h-1.5Zm0 5.25v1.5h1.5v-1.5h-1.5Z"/></svg>
@@ -378,7 +378,7 @@
     </div>
   </section>
 
-  <!-- ================= ÉCRAN ================= -->
+  <!-- ================= SCREEN ================= -->
   <section class="tab" id="tab-screen">
     <div class="notice hidden" id="screenNotice">
       <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1Zm-.75 6v5h1.5V7h-1.5Zm0-3v1.5h1.5V4h-1.5Z"/></svg>
@@ -429,7 +429,7 @@
     </div>
   </section>
 
-  <!-- ================= ÉCLAIRAGE ================= -->
+  <!-- ================= LIGHTING ================= -->
   <section class="tab" id="tab-light">
     <div class="notice hidden" id="lightNotice">
       <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1Zm-.75 6v5h1.5V7h-1.5Zm0-3v1.5h1.5V4h-1.5Z"/></svg>
@@ -472,7 +472,7 @@
     </div>
   </section>
 
-  <!-- ================= CLAVIER ================= -->
+  <!-- ================= KEYBOARD ================= -->
   <section class="tab" id="tab-keyboard">
     <div class="notice hidden" id="kbNotice">
       <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1Zm-.75 6v5h1.5V7h-1.5Zm0-3v1.5h1.5V4h-1.5Z"/></svg>
@@ -524,7 +524,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const call = (name, ...args) => (typeof window[name] === "function" ? window[name](...args) : Promise.resolve(null));
 
-/* ---------- textes ---------- */
+/* ---------- strings ---------- */
 const I18N = {
   fr: {
     tagline: "Horloge, volume, éclairage et réglages",
@@ -668,12 +668,12 @@ const SLEEPS = [10, 20, 40, 60, 0];
 const COLORS = ["#ff0000", "#00ff00", "#0000ff", "#ffff00", "#ff3282", "#00ffff", "#ffffff"];
 
 let state = {};
-let kb = null, kbSaved = null; // réglages affichés / derniers réglages lus ou envoyés
+let kb = null, kbSaved = null; // displayed settings / last settings read or applied
 let kbLoading = false, applyTimer = null;
 
 const dur = m => m < 60 ? `${m} ${t("min")}` : `${m / 60} ${t("h")}`;
 
-/* ---------- construction (refaite à chaque changement de langue) ---------- */
+/* ---------- build (rerun on language change) ---------- */
 function build() {
   document.documentElement.lang = L;
   $$("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
@@ -706,7 +706,7 @@ function build() {
   if (typeof renderScreen === "function") renderScreen();
 }
 
-/* ---------- événements fixes ---------- */
+/* ---------- static events ---------- */
 $$("nav button").forEach(b => b.onclick = () => {
   $$("nav button").forEach(x => x.classList.toggle("active", x === b));
   $$(".tab").forEach(x => x.classList.toggle("active", x.id === "tab-" + b.dataset.tab));
@@ -716,7 +716,7 @@ $$("nav button").forEach(b => b.onclick = () => {
 $$("#lang button").forEach(b => b.onclick = () => {
   if (b.dataset.v === L) return;
   L = b.dataset.v;
-  state.language = L; // sinon l'état précédent ("fr") ramènerait aussitôt l'ancienne langue
+  state.language = L; // otherwise the stale state would switch the language straight back
   build();
   call("setLanguage", L);
 });
@@ -727,7 +727,7 @@ $("#optAutoClock").addEventListener("change", e => { state.autoClock = e.target.
 $("#optVolumeOn").addEventListener("change", e => { state.volumeOn = e.target.checked; renderIntervalChips(); renderLast(); });
 $("#syncBtn").onclick = () => { setSyncing(true); call("syncNow"); };
 
-/* ---------- durées personnalisées : la pastille « Perso » devient un champ ---------- */
+/* ---------- custom durations: the "Custom" chip turns into an input ---------- */
 const MAX_MIN = 7 * 24 * 60;
 function setupCustomChip(sel, current, commit, icon, presets) {
   const chip = $(sel), input = chip.querySelector("input"), unitBtn = chip.querySelector(".cc-unit");
@@ -737,7 +737,7 @@ function setupCustomChip(sel, current, commit, icon, presets) {
   const open = () => {
     if (chip.classList.contains("editing") || chip.closest(".locked")) return;
     const v = current(), isCustom = v > 0 && !presets.includes(v);
-    setUnit(isCustom && v >= 60 && v % 60 === 0 ? 60 : 1); // sans durée perso : champ vide, en minutes
+    setUnit(isCustom && v >= 60 && v % 60 === 0 ? 60 : 1);
     input.value = isCustom ? v / unit : "";
     chip.classList.add("editing"); input.focus(); input.select();
   };
@@ -756,12 +756,12 @@ function setupCustomChip(sel, current, commit, icon, presets) {
     if (e.key === "Enter") { e.preventDefault(); chip.classList.contains("editing") ? close(true) : open(); }
     if (e.key === "Escape") close(false);
   });
-  unitBtn.addEventListener("mousedown", e => e.preventDefault()); // garde le focus dans le champ
+  unitBtn.addEventListener("mousedown", e => e.preventDefault()); // keep focus in the input
   unitBtn.addEventListener("click", e => { e.stopPropagation(); setUnit(unit === 1 ? 60 : 1); input.focus(); });
   chip.addEventListener("focusout", e => { if (!chip.contains(e.relatedTarget)) close(true); });
 }
 
-// Pastilles : une valeur hors préréglages s'affiche sur la pastille « Perso ».
+// A value that matches no preset is shown on the "Custom" chip.
 function renderIntervalChips() {
   const fmt = m => m % 60 === 0 ? `${m / 60} ${t("h")}` : `${m} ${t("min")}`;
   const mark = (id, value, presets) => {
@@ -787,7 +787,7 @@ $$(".discard").forEach(b => b.onclick = () => { kb = { ...kbSaved }; renderKb();
 $$(".refresh").forEach(b => b.onclick = () => loadKeyboard());
 $$(".apply").forEach(b => b.onclick = sendSettings);
 
-/* ---------- horloge en direct ---------- */
+/* ---------- live clock ---------- */
 function tick() {
   const d = new Date(), p = n => String(n).padStart(2, "0");
   $("#time").innerHTML = `${p(d.getHours())}:${p(d.getMinutes())}<span class="sec">:${p(d.getSeconds())}</span>`;
@@ -803,10 +803,10 @@ function edit(change) { if (!kb) return; Object.assign(kb, change); renderKb(); 
 function dirty() { return kb && kbSaved && JSON.stringify(pick(kb)) !== JSON.stringify(pick(kbSaved)); }
 function pick(k) {
   return { effect: k.effect, brightness: k.brightness, speed: k.speed, color: k.color, custom: k.color === 8 ? (k.custom || "") : "",
-           debounce: k.debounce, sleep: k.sleep, screenLang: -1, idleScreen: -1 };
+           debounce: k.debounce, sleep: k.sleep };
 }
 
-/* ---------- appels venant de Go ---------- */
+/* ---------- called from Go ---------- */
 window.app = {
   state(s) {
     const prevConn = state.conn;
@@ -866,7 +866,7 @@ function renderLast() {
   $("#last").innerHTML = `<div>${dot}${t("lastSync")}${t("colon")}<b>${s.lastSync || t("never")}</b></div>${vol}`;
 }
 
-function defaultKb() { return { effect: 1, brightness: 5, speed: 2, color: 7, custom: "", debounce: 4, sleep: 10, screenLang: -1, idleScreen: -1 }; }
+function defaultKb() { return { effect: 1, brightness: 5, speed: 2, color: 7, custom: "", debounce: 4, sleep: 10 }; }
 
 function loadKeyboard() {
   if (kbLoading) return;
@@ -875,12 +875,12 @@ function loadKeyboard() {
   call("readKeyboard");
 }
 
-// Ne pas nommer cette fonction comme une fonction Go exposée (applyKeyboard) : elle l'écraserait.
+// Must not be named like a Go binding (applyKeyboard): it would overwrite it.
 function sendSettings() {
   if (!kb) return;
   $$(".apply").forEach(b => { b.disabled = true; b.innerHTML = spinner() + t("sending"); });
   call("applyKeyboard", pick(kb));
-  // Filet de sécurité : le bouton ne reste jamais bloqué.
+  // Safety net: the button never stays stuck.
   clearTimeout(applyTimer);
   applyTimer = setTimeout(() => { resetApply(); toast(t("t.timeout"), true); }, 20000);
 }
@@ -914,7 +914,7 @@ function renderKb() {
   setOn("#debounce", kb.debounce);
   setOn("#sleep", kb.sleep);
   const off = kb.effect === 0;
-  // Arc-en-ciel, Moulin et Cascade imposent leurs couleurs : le choix est masqué
+  // Rainbow, Windmill and Cascade force their own colors, so the picker is hidden
   $("#swatches").parentElement.classList.toggle("hidden", off || [3, 15, 16].includes(kb.effect));
   $("#bright").closest(".card").classList.toggle("locked", off);
   $("#colorHint").textContent = kb.color === 7 ? t("colorRainbow")
@@ -944,8 +944,8 @@ function toast(msg, err) {
 
 
 
-/* ---------- aperçu animé de l'éclairage ---------- */
-// Disposition TKL (87 touches) en unités de touche : largeur > 0 = touche, < 0 = espace.
+/* ---------- animated lighting preview ---------- */
+// TKL layout in key units: width > 0 is a key, < 0 a gap.
 const KB_ROWS = [
   [1, -1, 1, 1, 1, 1, -.5, 1, 1, 1, 1, -.5, 1, 1, 1, 1, -.25, 1, 1, 1],
   [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, -.25, 1, 1, 1],
@@ -959,7 +959,7 @@ let kbKeys = null, previewRaf = 0;
 function buildKeys() {
   const keys = [];
   KB_ROWS.forEach((row, r) => {
-    const y = r === 0 ? 0 : r + 0.25; // petit espace sous la rangée des F
+    const y = r === 0 ? 0 : r + 0.25; // gap below the F-row
     let x = 0;
     for (const w of row) {
       if (w > 0) keys.push({ x, y, w, cx: x + w / 2, cy: y + .5 });
@@ -974,20 +974,19 @@ function hsl(h, l = .5) {
   return [f(0) * 255, f(8) * 255, f(4) * 255];
 }
 function hexRgb(h) { const n = parseInt((h || "#d4af37").slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
-// bruit déterministe par touche
+// deterministic per-key noise
 function rnd(i, s) { const x = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return x - Math.floor(x); }
 
-// Effets d'après ce qu'Axel a observé sur son clavier.
-// hue : teinte imposée ; force : ignore la couleur choisie ; sinon couleur choisie
-// (ou, en multicolore, une couleur fixe aléatoire par touche).
-const KEY_L = { cx: 10.25, cy: 3.75 }; // l'Éclosion part de la touche L
+// Effects as observed on a real keyboard. hue: forced hue; force: ignore the chosen color.
+// Otherwise the chosen color is used (in multicolor, a fixed random color per key).
+const KEY_L = { cx: 10.25, cy: 3.75 }; // Bloom starts from the L key
 function effectLevel(eff, k, i, t, W, H, multi) {
   const cx = W / 2, cy = H / 2, dx = k.cx - cx, dy = k.cy - cy, dist = Math.hypot(dx, dy);
   switch (eff) {
-    case 1: return { a: 1 };                                                  // Fixe : rien ne bouge
-    case 2: return { a: .1 + .9 * (0.5 + 0.5 * Math.sin(t * 2)) };              // Respiration : intensité seulement
-    case 3: return { a: .55 + .45 * Math.sin(t * 3), hue: t * 60, force: true }; // Arc-en-ciel : tout le clavier change de teinte
-    case 4: { // Flash : une touche « tapée », puis une ligne part sur la rangée du dessous, à gauche et à droite, en s'estompant
+    case 1: return { a: 1 };                                                  // Static
+    case 2: return { a: .1 + .9 * (0.5 + 0.5 * Math.sin(t * 2)) };              // Breathing: brightness only
+    case 3: return { a: .55 + .45 * Math.sin(t * 3), hue: t * 60, force: true }; // Rainbow: whole keyboard cycles hue
+    case 4: { // Flash: a "pressed" key, then a fading line runs left and right along the row below
       const cyc = Math.floor(t / 1.4), el = t - cyc * 1.4;
       const ky = kbKeys[Math.floor(rnd(cyc, 11) * 60)] || kbKeys[20];
       if (k === ky) return { a: Math.max(.05, 1 - el * 1.5) };
@@ -997,28 +996,28 @@ function effectLevel(eff, k, i, t, W, H, multi) {
       }
       return { a: .04 };
     }
-    case 5: { // Gouttes : des traits qui tombent du haut vers le bas, comme de la pluie
+    case 5: { // Drops: streaks falling like rain
       const col = Math.round(k.cx * 1.5), y = ((t * 3.2 + rnd(col, 13) * 14) % 10) - 1.5, d = y - k.cy;
       return { a: d >= 0 && d < 2.2 ? 1 - d / 2.2 : 0.04 };
     }
     case 6: return { a: 1, hue: Math.atan2(dy, dx) * 180 / Math.PI + t * 90 };
     case 7: return { a: Math.max(.05, Math.cos(dist * 1.3 - t * 5) * .5 + .5), hue: dist * 30 - t * 60 };
     case 8: { const ph = (t * .45 + rnd(i, 2)) % 1; return { a: ph < .12 ? Math.sin(ph / .12 * Math.PI) : 0.04 }; }
-    case 9: return { a: 1 };                                                  // Traînée : identique à Fixe au repos
+    case 9: return { a: 1 };                                                  // Trail: static when idle
     case 10: { const pos = (t * 10) % (W * H); const row = Math.floor(pos / W), col = row % 2 ? W - (pos % W) : pos % W;
                const d = Math.abs(k.cy - (row + .5)) < .6 ? Math.abs(k.cx - col) : 99; return { a: d < 3 ? 1 - d / 3 : 0.03, hue: t * 60 }; }
-    case 11: return multi // Flux néon : en multicolore les couleurs défilent ; en couleur unique la luminosité oscille
+    case 11: return multi // Neon flow: multicolor scrolls hues, single color pulses brightness
       ? { a: 1, hue: (k.cx + k.cy) * 18 - t * 90 }
       : { a: .2 + .8 * (0.5 + 0.5 * Math.sin(k.cx * .55 - t * 3)) };
     case 12: { const ph = (t * .35 + rnd(i, 4) * 3) % 3; return { a: ph < .5 ? 1 - ph * 2 : 0.03 }; }
     case 13: { const y = cy + Math.sin(k.cx * .5 - t * 3) * 2; const d = Math.abs(k.cy - y); return { a: Math.max(.04, 1 - d / 1.6), hue: k.cx * 20 }; }
     case 14: { const p = (Math.sin(t * 1.5) * .5 + .5) * W; const d = Math.abs(k.cx - p); return { a: Math.max(.04, 1 - d / 2.5) }; }
     case 15: { const ang = Math.atan2(dy, dx) - t * 2; const v = Math.cos(ang * 2); return { a: Math.max(.04, v), hue: ang * 57, force: true }; }
-    case 16: { // Cascade : tout le clavier allumé, les couleurs descendent en fondu du haut vers le bas
+    case 16: { // Cascade: colors fade downwards across the lit keyboard
       const ph = ((t * .5 - k.cy / (H + 2)) % 1 + 1) % 1;
       return { a: .45 + .55 * (1 - ph), hue: k.cy * 45 - t * 70, force: true };
     }
-    case 17: { const d = Math.hypot(k.cx - KEY_L.cx, k.cy - KEY_L.cy);                                  // Éclosion : dégradé depuis L
+    case 17: { const d = Math.hypot(k.cx - KEY_L.cx, k.cy - KEY_L.cy);                                  // Bloom: gradient from L
                return { a: .35 + .65 * (0.5 + 0.5 * Math.cos(d * .8 - t * 4)), hue: d * 28 - t * 90 }; }
   }
   return { a: 0 };
@@ -1043,7 +1042,7 @@ function drawPreview(ts) {
   const base = k.color === 8 ? hexRgb(k.custom) : k.color < 7 ? hexRgb(COLORS[k.color]) : null;
   kbKeys.forEach((key, i) => {
     const lv = effectLevel(k.effect, key, i, t, W, H, k.color === 7);
-    // multicolore sans teinte imposée : couleur fixe aléatoire par touche (comme le clavier)
+    // multicolor without a forced hue: fixed random color per key, like the keyboard
     const hue = lv.hue ?? rnd(i, 7) * 360;
     const col = lv.force || !base ? hsl(((hue % 360) + 360) % 360) : base;
     const a = Math.max(0, Math.min(1, lv.a)) * bright;
@@ -1060,11 +1059,11 @@ function drawPreview(ts) {
 }
 function startPreview() { if (!previewRaf) previewRaf = requestAnimationFrame(drawPreview); }
 
-/* ---------- écran : image / GIF ---------- */
+/* ---------- screen: image / GIF ---------- */
 let media = null, fitMode = "fill", frameStep = 1, previewTimer = null, uploading = false, uploadStart = 0;
 const CHUNKS_PER_FRAME = 127;
 
-// Images réellement envoyées : une sur frameStep, chacune affichée frameStep fois plus longtemps.
+// Frames actually sent: one every frameStep, each shown frameStep times longer.
 function selection() {
   const bitmaps = [], delays = [];
   for (let i = 0; i < media.bitmaps.length; i += frameStep) {
@@ -1091,14 +1090,14 @@ $$("#stepModes .chip").forEach(b => b.onclick = () => { frameStep = +b.dataset.v
 $("#sendScr").onclick = sendScreenImage;
 $("#exportBtn").onclick = () => call("exportScreen");
 $("#cancelUp").onclick = () => call("cancelUpload");
-// empêche la fenêtre d'ouvrir un fichier déposé à côté de la zone
+// stop the window from navigating to a file dropped outside the zone
 window.addEventListener("dragover", e => e.preventDefault());
 window.addEventListener("drop", e => e.preventDefault());
 
 
-/* ---------- décodeur GIF autonome ----------
-   ImageDecoder n'existe que dans un « contexte sécurisé », ce que n'est pas la page chargée
-   par l'appli : sans lui, seule la 1re image d'un GIF était lue. Ce décodeur ne dépend de rien. */
+/* ---------- standalone GIF decoder ----------
+   ImageDecoder only exists in a secure context, which the app's page isn't; without it only the
+   first GIF frame was read. */
 function lzwDecode(minSize, data, count) {
   const clear = 1 << minSize, eoi = clear + 1, out = new Uint8Array(count);
   const prefix = new Uint16Array(4096), suffix = new Uint8Array(4096), stack = new Uint8Array(4097);
@@ -1128,7 +1127,7 @@ function lzwDecode(minSize, data, count) {
 function decodeGifFrames(u8, max) {
   if (String.fromCharCode(u8[0], u8[1], u8[2]) !== "GIF") throw new Error("not a GIF");
   const W = u8[6] | (u8[7] << 8), H = u8[8] | (u8[9] << 8), packed = u8[10];
-  // Garde-fous contre un fichier piégé : taille d'image et mémoire totale bornées.
+  // Guard against malicious files: bounded frame size and total memory.
   if (!W || !H || W * H > 4096 * 4096) throw new Error("GIF too large");
   max = Math.max(1, Math.min(max, Math.floor(768 * 1024 * 1024 / (W * H * 4))));
   let p = 13, gct = null;
@@ -1140,8 +1139,8 @@ function decodeGifFrames(u8, max) {
   const subBlocks = () => { const parts = []; let len = 0; while (p < u8.length) { const n = u8[p++]; if (!n) break; parts.push(u8.subarray(p, p + n)); len += n; p += n; } const all = new Uint8Array(len); let o = 0; for (const b of parts) { all.set(b, o); o += b.length; } return all; };
   while (p < u8.length) {
     const b = u8[p++];
-    if (b === 0x3B) break; // fin
-    if (b === 0x21) { // extension
+    if (b === 0x3B) break; // trailer
+    if (b === 0x21) {
       const label = u8[p++];
       if (label === 0xF9) {
         const f = u8[p + 1];
@@ -1150,7 +1149,7 @@ function decodeGifFrames(u8, max) {
       } else subBlocks();
       continue;
     }
-    if (b !== 0x2C) break; // octet inattendu : on s'arrête proprement
+    if (b !== 0x2C) break; // unexpected byte: stop cleanly
     const left = u8[p] | (u8[p + 1] << 8), top = u8[p + 2] | (u8[p + 3] << 8);
     const iw = u8[p + 4] | (u8[p + 5] << 8), ih = u8[p + 6] | (u8[p + 7] << 8), ip = u8[p + 8];
     p += 9;
@@ -1160,7 +1159,7 @@ function decodeGifFrames(u8, max) {
     total++;
     if (frames.length >= max) { gce = { disposal: 0, transparent: -1, delay: 0 }; continue; }
     const saved = gce.disposal === 3 ? canvas.slice() : null;
-    // lignes entrelacées : passes 0/8, 4/8, 2/4, 1/2
+    // interlaced rows: passes 0/8, 4/8, 2/4, 1/2
     const rows = [];
     if (ip & 0x40) { for (const [s0, st] of [[0, 8], [4, 8], [2, 4], [1, 2]]) for (let y = s0; y < ih; y += st) rows.push(y); }
     for (let r = 0; r < ih; r++) {
@@ -1176,7 +1175,7 @@ function decodeGifFrames(u8, max) {
     }
     frames.push(new ImageData(canvas.slice(), W, H));
     delays.push(gce.delay > 0 ? gce.delay : 100);
-    if (gce.disposal === 2) { // effacer la zone de l'image
+    if (gce.disposal === 2) { // restore to background
       for (let y = top; y < Math.min(H, top + ih); y++) canvas.fill(0, (y * W + left) * 4, (y * W + Math.min(W, left + iw)) * 4);
     } else if (gce.disposal === 3 && saved) canvas.set(saved);
     gce = { disposal: 0, transparent: -1, delay: 0 };
@@ -1198,7 +1197,7 @@ async function decodeMedia(file) {
   if ("ImageDecoder" in window && await ImageDecoder.isTypeSupported(type)) {
     const dec = new ImageDecoder({ data: buf, type });
     await dec.tracks.ready;
-    await dec.completed; // sans ça, frameCount peut valoir 1 tant que le GIF n'est pas entièrement analysé
+    await dec.completed; // frameCount may be 1 until the whole file is parsed
     const total = dec.tracks.selectedTrack.frameCount || 1;
     const n = Math.min(total, 100), bitmaps = [], delays = [];
     for (let i = 0; i < n; i++) {
@@ -1220,7 +1219,7 @@ function b64FromBuffer(buf) {
   return btoa(bin);
 }
 
-let screenInfo = null; // image actuellement sur l'écran (dernier envoi réussi)
+let screenInfo = null; // image currently on the screen (last successful upload)
 
 async function loadMedia(file, fromScreen) {
   try {
@@ -1262,7 +1261,7 @@ function playPreview() {
   step();
 }
 
-// RGB565 gros-boutiste, 240 x 135, comme l'attend l'écran
+// RGB565 big-endian, 240 x 135
 function encodeFrames(bitmaps) {
   const c = document.createElement("canvas"); c.width = 240; c.height = 135;
   const ctx = c.getContext("2d", { willReadFrequently: true });
@@ -1287,7 +1286,7 @@ function sendScreenImage() {
   media.sentCount = sel.bitmaps.length;
   app.uploadProgress(0, sel.bitmaps.length * CHUNKS_PER_FRAME);
   renderScreen();
-  $("main").scrollTo({ top: 0, behavior: "smooth" }); // la barre de progression est en haut
+  $("main").scrollTo({ top: 0, behavior: "smooth" }); // progress bar is at the top
   media.file.arrayBuffer().then(buf => {
     media.sentFit = fitMode;
     media.sentStep = frameStep;
@@ -1296,12 +1295,12 @@ function sendScreenImage() {
   });
 }
 
-// Recharge l'image mémorisée (celle qui est sur l'écran) quand la fenêtre s'ouvre.
+// Reload the stored screen image when the window opens.
 async function loadScreenInfo() {
   const info = await call("getScreen");
   if (!info || !info.data) return;
   screenInfo = info;
-  if (media && !media.onScreen) { renderScreen(); return; } // ne pas écraser un fichier en cours de préparation
+  if (media && !media.onScreen) { renderScreen(); return; } // don't replace a file being prepared
   const bin = atob(info.data), u8 = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
   fitMode = info.fit || "fill";
@@ -1371,7 +1370,7 @@ function renderScreen() {
   $("#fitModes").classList.toggle("locked", uploading);
 }
 
-/* pas de menu contextuel ni de rechargement */
+/* no context menu, no reload */
 document.addEventListener("contextmenu", e => e.preventDefault());
 document.addEventListener("keydown", e => {
   if (e.key === "F5" || (e.ctrlKey && ["r", "R", "p", "P", "f", "F"].includes(e.key))) e.preventDefault();

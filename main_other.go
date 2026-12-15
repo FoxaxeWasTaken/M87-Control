@@ -2,6 +2,5 @@
 
 package main
 
-// Ce programme ne fonctionne que sous Windows ; ce fichier permet seulement
-// de lancer les tests du protocole sur d'autres systèmes.
+// The app is Windows-only; this stub lets the protocol tests run elsewhere.
 func main() {}

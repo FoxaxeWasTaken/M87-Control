@@ -2,8 +2,7 @@
 
 package main
 
-// Mémoire de l'image envoyée à l'écran du clavier (le clavier ne permet pas de la relire)
-// et export vers un fichier choisi par l'utilisateur.
+// Keeps a copy of the image sent to the screen (the keyboard can't return it) and exports it.
 
 import (
 	"encoding/base64"
@@ -18,16 +17,15 @@ import (
 	"github.com/lxn/win"
 )
 
-// ScreenMeta : fichier d'origine transmis par l'interface avec les images à envoyer.
+// ScreenMeta is the original file sent by the UI along with the frames.
 type ScreenMeta struct {
 	Name string `json:"name"`
 	Type string `json:"type"`
 	Fit  string `json:"fit"`
-	Step int    `json:"step"` // 1 = toutes les images, 2 = une sur deux…
-	Data string `json:"data"` // fichier d'origine en base64
+	Step int    `json:"step"` // 1 = every frame, 2 = every other frame…
+	Data string `json:"data"` // base64
 }
 
-// ScreenInfo : image actuellement sur l'écran (dernier envoi réussi depuis M87 Control).
 type ScreenInfo struct {
 	Name   string `json:"name"`
 	Type   string `json:"type"`
@@ -81,7 +79,7 @@ func loadScreen(withData bool) *ScreenInfo {
 	return &info
 }
 
-// safeName garde un nom de fichier propre (lettres, chiffres, espaces, . _ -).
+// safeName keeps letters, digits, spaces and . _ - only.
 func safeName(n string) string {
 	n = filepath.Base(n)
 	var b strings.Builder
@@ -98,8 +96,7 @@ func safeName(n string) string {
 	return "ecran-m87.gif"
 }
 
-// exportScreen ouvre « Enregistrer sous » (fenêtre parente : owner) et copie l'image de l'écran.
-// Renvoie le chemin choisi, "" si l'utilisateur a annulé.
+// exportScreen shows a Save As dialog and copies the stored image. Returns "" if cancelled.
 func exportScreen(owner uintptr) (string, error) {
 	info := loadScreen(false)
 	if info == nil {
@@ -129,7 +126,7 @@ func exportScreen(owner uintptr) (string, error) {
 	}
 	ofn.LStructSize = uint32(unsafe.Sizeof(ofn))
 	if !win.GetSaveFileName(&ofn) {
-		return "", nil // annulé
+		return "", nil
 	}
 	path := syscall.UTF16ToString(file)
 	return path, os.WriteFile(path, raw, 0o644)

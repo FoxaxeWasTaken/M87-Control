@@ -29,32 +29,31 @@ const appTitle = "M87 Control"
 var uiHTML string
 
 type App struct {
-	mw                        *walk.MainWindow // fenêtre invisible qui porte l'icône de notification
+	mw                        *walk.MainWindow // hidden window that owns the tray icon
 	ni                        *walk.NotifyIcon
 	actStatus, actLast        *walk.Action
 	actSync, actOpen, actQuit *walk.Action
 	iconOK, iconOff           *walk.Icon
 	resetTimer                chan struct{}
-	screenMu                  sync.Mutex  // un envoi heure/volume à la fois
-	uploading, cancelUpload   atomic.Bool // envoi d'image en cours / annulation demandée
+	screenMu                  sync.Mutex // one clock/volume write at a time
+	uploading, cancelUpload   atomic.Bool
 
 	wvMu      sync.Mutex
 	wv        webview2.WebView
 	wvOpening bool
 
-	mu         sync.Mutex // protège les champs ci-dessous
+	mu         sync.Mutex // guards the fields below
 	cfg        Config
 	conn       Connection
-	lastSync   time.Time // dernier envoi réussi (heure + volume)
-	lastVol    int       // dernier volume envoyé avec succès
-	lastVolTry int       // dernier volume tenté (évite de réessayer en boucle)
-	liveVol    int       // volume Windows actuel (affichage instantané dans la fenêtre)
+	lastSync   time.Time
+	lastVol    int // last volume the keyboard accepted
+	lastVolTry int // last volume attempted, so a failure isn't retried in a loop
+	liveVol    int // current Windows volume, shown instantly in the UI
 	lastErr    error
 	syncing    bool
 	btWorks    bool
 }
 
-// UIState : état envoyé à l'interface.
 type UIState struct {
 	Conn          string `json:"conn"`
 	ConnLabel     string `json:"connLabel"`
@@ -72,11 +71,11 @@ type UIState struct {
 	BTWorks       bool   `json:"btWorks"`
 	Language      string `json:"language"`
 	Version       string `json:"version"`
-	MsPerChunk    int    `json:"msPerChunk"` // vitesse mesurée lors du dernier envoi d'image
+	MsPerChunk    int    `json:"msPerChunk"` // measured during the last image upload
 }
 
 func main() {
-	// Instance unique : si l'appli tourne déjà, on lui demande d'ouvrir sa fenêtre.
+	// Single instance: if the app is already running, ask it to show its window.
 	showEvt, err := windows.CreateEvent(nil, 0, 0, windows.StringToUTF16Ptr(`Local\M87Control.Show`))
 	if errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
 		windows.SetEvent(showEvt)
@@ -92,11 +91,11 @@ func main() {
 
 	app := &App{cfg: loadConfig(), resetTimer: make(chan struct{}, 1), lastVol: -1, lastVolTry: -1, liveVol: -1}
 	setLang(app.cfg.Language)
-	goodLink = app.cfg.LastLink // évite de réessayer les mauvaises interfaces à chaque démarrage
+	goodLink = app.cfg.LastLink
 	onGoodLink = func(id string) { app.updateConfig(func(c *Config) { c.LastLink = id }) }
-	logf("démarrage v%s (caché=%v)", appVersion, startHidden)
+	logf("starting v%s (hidden=%v)", appVersion, startHidden)
 	if autostartEnabled() {
-		setAutostart(true) // met à jour le chemin de l'exe et retire l'ancienne entrée
+		setAutostart(true) // refresh the exe path and drop the pre-rename entry
 	}
 	if err := app.buildTray(); err != nil {
 		walk.MsgBox(nil, appTitle, tr("startup.fail", err), walk.MsgBoxIconError)
@@ -119,8 +118,6 @@ func main() {
 	app.mw.Run()
 	app.ni.Dispose()
 }
-
-// ------------------------------------------------------------------ zone de notification
 
 func (a *App) buildTray() error {
 	a.iconOK, _ = walk.NewIconFromResourceId(2)
@@ -204,7 +201,7 @@ func (a *App) retextTray() {
 }
 
 func (a *App) quit() {
-	logf("arrêt demandé")
+	logf("exit requested")
 	a.wvMu.Lock()
 	if a.wv != nil {
 		a.wv.Destroy()
@@ -213,8 +210,6 @@ func (a *App) quit() {
 	a.ni.SetVisible(false)
 	walk.App().Exit(0)
 }
-
-// ------------------------------------------------------------------ fenêtre de réglages (WebView2)
 
 var (
 	modUser32                = windows.NewLazySystemDLL("user32.dll")
@@ -243,16 +238,16 @@ func systemScale() float64 {
 	return 1
 }
 
-// styleWindow : barre de titre noire (Windows 10/11) et taille adaptée à l'échelle de l'écran.
+// styleWindow sets a dark title bar and sizes the window to the DPI and work area.
 func styleWindow(hwnd uintptr, w, h int) {
 	if procDwmSetWindowAttr.Find() == nil {
 		on := int32(1)
-		procDwmSetWindowAttr.Call(hwnd, 20, uintptr(unsafe.Pointer(&on)), 4) // mode sombre
+		procDwmSetWindowAttr.Call(hwnd, 20, uintptr(unsafe.Pointer(&on)), 4) // DWMWA_USE_IMMERSIVE_DARK_MODE
 		caption := uint32(0x000B0A0A)                                        // #0A0A0B (COLORREF = 0x00BBGGRR)
 		procDwmSetWindowAttr.Call(hwnd, 35, uintptr(unsafe.Pointer(&caption)), 4)
 		text := uint32(0x00F5F4F4)
 		procDwmSetWindowAttr.Call(hwnd, 36, uintptr(unsafe.Pointer(&text)), 4)
-		border := uint32(0x0037AFD4) // doré
+		border := uint32(0x0037AFD4) // gold
 		procDwmSetWindowAttr.Call(hwnd, 34, uintptr(unsafe.Pointer(&border)), 4)
 	}
 	scale := systemScale()
@@ -262,7 +257,6 @@ func styleWindow(hwnd uintptr, w, h int) {
 		}
 	}
 	pw, ph := int(float64(w)*scale), int(float64(h)*scale)
-	// Zone utile de l'écran (sans la barre des tâches) : la fenêtre doit y tenir.
 	var wa struct{ L, T, R, B int32 }
 	procSystemParametersInfo.Call(0x30, 0, uintptr(unsafe.Pointer(&wa)), 0) // SPI_GETWORKAREA
 	if wa.R <= wa.L {
@@ -294,7 +288,7 @@ func (a *App) openSettings() {
 	go func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
-		// WebView2 exige un fil COM "STA" ; la bibliothèque ne l'initialise que sur le fil principal.
+		// WebView2 needs an STA thread; the library only initializes COM on the main thread.
 		if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED); err == nil {
 			defer windows.CoUninitialize()
 		}
@@ -304,7 +298,7 @@ func (a *App) openSettings() {
 			a.wvMu.Unlock()
 		}()
 
-		os.Setenv("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "FF0A0A0B") // pas de flash blanc à l'ouverture
+		os.Setenv("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "FF0A0A0B") // no white flash on open
 		const w, h = 600, 800
 		wv := webview2.NewWithOptions(webview2.WebViewOptions{
 			AutoFocus: true,
@@ -314,7 +308,7 @@ func (a *App) openSettings() {
 			},
 		})
 		if wv == nil {
-			logf("WebView2 indisponible")
+			logf("WebView2 unavailable")
 			a.mw.Synchronize(func() { walk.MsgBox(nil, appTitle, tr("webview.miss"), walk.MsgBoxIconError) })
 			return
 		}
@@ -331,7 +325,6 @@ func (a *App) openSettings() {
 	}()
 }
 
-// eval exécute du JavaScript dans la fenêtre si elle est ouverte.
 func (a *App) eval(js string) {
 	a.wvMu.Lock()
 	wv := a.wv
@@ -365,7 +358,6 @@ type kbResult struct {
 	Error string    `json:"error,omitempty"`
 }
 
-// withDeadline exécute fn en arrière-plan et abandonne l'attente au bout de d.
 func withDeadline(d time.Duration, fn func() error) error {
 	done := make(chan error, 1)
 	go func() { done <- fn() }()
@@ -377,8 +369,8 @@ func withDeadline(d time.Duration, fn func() error) error {
 	}
 }
 
-// bind expose les fonctions Go à l'interface. Elles rendent la main tout de suite :
-// les échanges avec le clavier se font en arrière-plan et le résultat est poussé ensuite.
+// bind exposes Go functions to the UI. They return immediately: keyboard I/O runs in the
+// background and results are pushed back with eval.
 func (a *App) bind(wv webview2.WebView) {
 	wv.Bind("getState", func() UIState { return a.uiState() })
 
@@ -448,7 +440,7 @@ func (a *App) bind(wv webview2.WebView) {
 				res.Data = &l
 			} else {
 				res.Error = err.Error()
-				logf("lecture réglages : %v", err)
+				logf("read settings: %v", err)
 			}
 			a.eval(jsCall("keyboard", res))
 		}()
@@ -463,13 +455,13 @@ func (a *App) bind(wv webview2.WebView) {
 			res := kbResult{OK: err == nil}
 			if err != nil {
 				res.Error = capitalize(err.Error())
-				logf("application réglages : %v", err)
+				logf("apply settings: %v", err)
 			}
 			a.eval(jsCall("applied", res))
 		}()
 	})
 
-	// Image / GIF : l'interface décode et redimensionne, Go envoie les images RGB565.
+	// The UI decodes and resizes images; Go sends the RGB565 frames.
 	wv.Bind("uploadScreen", func(frames []string, delayMs int, meta ScreenMeta) {
 		if !a.uploading.CompareAndSwap(false, true) {
 			return
@@ -478,9 +470,9 @@ func (a *App) bind(wv webview2.WebView) {
 		go func() {
 			defer a.uploading.Store(false)
 			if len(frames) > screenMaxFrames {
-				frames = frames[:screenMaxFrames] // limite avant tout décodage
+				frames = frames[:screenMaxFrames] // cap before decoding anything
 			}
-			if len(meta.Data) > 96<<20 { // fichier d'origine > ~70 Mo : on ne le mémorise pas
+			if len(meta.Data) > 96<<20 { // original file over ~70 MB: don't keep it
 				meta.Data = ""
 			}
 			raw := make([][]byte, 0, len(frames))
@@ -505,17 +497,17 @@ func (a *App) bind(wv webview2.WebView) {
 			res := kbResult{OK: err == nil}
 			if err == nil {
 				if e := saveScreen(meta, len(raw), delayMs); e != nil {
-					logf("mémorisation de l'image : %v", e)
+					logf("save screen image: %v", e)
 				}
 				if ms > 0 {
-					a.updateConfig(func(c *Config) { c.ScreenMsPerChunk = ms }) // pour estimer les prochains envois
+					a.updateConfig(func(c *Config) { c.ScreenMsPerChunk = ms }) // used for the next ETA
 				}
 			}
 			if err != nil {
 				res.Error = capitalize(err.Error())
-				logf("envoi écran : %v", err)
+				logf("screen upload: %v", err)
 				a.uploading.Store(false)
-				go a.sendScreen("auto") // remet l'heure après un abandon, comme le logiciel de référence
+				go a.sendScreen("auto") // like the vendor app, resend the clock after an aborted upload
 			}
 			a.eval(jsCall("uploaded", res))
 		}()
@@ -523,7 +515,7 @@ func (a *App) bind(wv webview2.WebView) {
 
 	wv.Bind("cancelUpload", func() { a.cancelUpload.Store(true) })
 
-	// Image actuellement sur l'écran (dernier envoi réussi), avec le fichier d'origine.
+	// The keyboard can't return its screen image, so the last upload is kept locally.
 	wv.Bind("getScreen", func() *ScreenInfo { return loadScreen(true) })
 
 	wv.Bind("exportScreen", func() {
@@ -538,7 +530,7 @@ func (a *App) bind(wv webview2.WebView) {
 		}
 	})
 
-	// Profil brut (hexa) : sert à repérer les octets de réglages non documentés en comparant deux lectures.
+	// Raw profile hex dump, to find undocumented bytes by diffing two reads.
 	wv.Bind("copyProfile", func() {
 		go func() {
 			p, conn, err := readRawProfile()
@@ -580,15 +572,12 @@ func (a *App) updateConfig(fn func(c *Config)) {
 	saveConfig(cfg)
 }
 
-// ------------------------------------------------------------------ boucles
-
 func (a *App) interval() time.Duration {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return time.Duration(a.cfg.IntervalMinutes) * time.Minute
 }
 
-// clockLoop : resynchronisation périodique de l'heure.
 func (a *App) clockLoop() {
 	t := time.NewTimer(a.interval())
 	for {
@@ -612,14 +601,12 @@ func (a *App) clockLoop() {
 	}
 }
 
-// volumeLoop : met à jour le volume affiché (en direct ou à intervalle).
-// L'heure et le volume partent dans le même message, donc chaque envoi remet aussi l'heure.
-//
-// En direct, on n'envoie qu'une fois le volume stable : chaque message occupe le clavier un
-// instant, et envoyer à chaque cran de la molette lui faisait rater des frappes.
+// volumeLoop pushes the volume (live or on an interval); clock and volume share one command.
+// In live mode it waits for the volume to settle: each write briefly busies the keyboard,
+// and sending on every wheel notch made it drop keystrokes.
 func (a *App) volumeLoop() {
-	const settle = 1500 * time.Millisecond // le volume doit être stable depuis ce délai
-	const minGap = 3 * time.Second         // écart minimal entre deux envois
+	const settle = 1500 * time.Millisecond
+	const minGap = 3 * time.Second
 	pending, pendingSince := -1, time.Time{}
 	for {
 		time.Sleep(500 * time.Millisecond)
@@ -655,8 +642,8 @@ func (a *App) volumeLoop() {
 	}
 }
 
-// shownVolume : volume à afficher (a.mu verrouillé). En direct, le volume Windows actuel,
-// sinon le dernier volume réellement envoyé au clavier.
+// shownVolume returns the volume to display (a.mu held): the live Windows volume in live
+// mode, otherwise the last one the keyboard accepted.
 func (a *App) shownVolume() int {
 	if a.cfg.VolumeMode == -1 && a.liveVol >= 0 {
 		return a.liveVol
@@ -664,8 +651,8 @@ func (a *App) shownVolume() int {
 	return a.lastVol
 }
 
-// liveVolumeLoop : met à jour le volume dans la fenêtre dès qu'il change (lecture toutes les 150 ms).
-// Le clavier, lui, reçoit le volume via volumeLoop une fois la molette relâchée.
+// liveVolumeLoop updates the UI as soon as the volume changes; the keyboard only gets it
+// through volumeLoop.
 func (a *App) liveVolumeLoop() {
 	for {
 		time.Sleep(150 * time.Millisecond)
@@ -687,7 +674,6 @@ func (a *App) liveVolumeLoop() {
 	}
 }
 
-// watchLoop surveille le branchement du clavier.
 func (a *App) watchLoop() {
 	a.mu.Lock()
 	prev := a.conn
@@ -698,13 +684,13 @@ func (a *App) watchLoop() {
 		if c == prev {
 			continue
 		}
-		logf("connexion : %s -> %s", prev.Key(), c.Key())
+		logf("connection: %s -> %s", prev.Key(), c.Key())
 		a.setConn(c)
 		a.mu.Lock()
 		onConnect := a.cfg.SyncOnConnect
 		a.mu.Unlock()
 		if c.CanSend() && !prev.CanSend() && onConnect {
-			time.Sleep(1500 * time.Millisecond) // laisse le clavier finir de s'initialiser
+			time.Sleep(1500 * time.Millisecond) // let the keyboard finish booting
 			a.sendScreen("connect")
 		}
 		prev = c
@@ -730,10 +716,10 @@ func (a *App) setConn(c Connection) {
 	a.refresh()
 }
 
-// sendScreen envoie l'heure et le volume. kind : "manual", "auto", "connect" ou "volume".
+// sendScreen sends clock and volume. kind is "manual", "auto", "connect" or "volume".
 func (a *App) sendScreen(kind string) {
 	if a.uploading.Load() {
-		return // l'écran reçoit une image : on ne l'interrompt pas
+		return // don't interrupt an image upload
 	}
 	a.screenMu.Lock()
 	defer a.screenMu.Unlock()
@@ -743,7 +729,7 @@ func (a *App) sendScreen(kind string) {
 		a.syncing = true
 		a.mu.Unlock()
 		a.refresh()
-		// Envoi pile au changement de seconde pour un affichage le plus juste possible.
+		// Send right on the second boundary so the display is as accurate as possible.
 		now := time.Now()
 		time.Sleep(now.Truncate(time.Second).Add(time.Second).Sub(now))
 	}
@@ -773,10 +759,10 @@ func (a *App) sendScreen(kind string) {
 	a.mu.Unlock()
 
 	if err != nil && (prevErr == nil || prevErr.Error() != err.Error()) {
-		logf("envoi %s échoué (%s) : %v", kind, conn.Key(), err)
+		logf("%s sync failed (%s): %v", kind, conn.Key(), err)
 	}
 	if err == nil && kind != "volume" {
-		logf("heure envoyée (%s, %s, volume %d)", kind, conn.Key(), vol)
+		logf("clock sent (%s, %s, volume %d)", kind, conn.Key(), vol)
 	}
 	a.refresh()
 
@@ -831,7 +817,7 @@ func (a *App) uiState() UIState {
 	return s
 }
 
-// refresh met à jour l'icône, son menu et la fenêtre si elle est ouverte.
+// refresh updates the tray icon, its menu and the window if open.
 func (a *App) refresh() {
 	a.eval(jsCall("state", a.uiState()))
 	a.mw.Synchronize(a.retextTray)

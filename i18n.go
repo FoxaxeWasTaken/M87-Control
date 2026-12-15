@@ -1,13 +1,13 @@
 package main
 
-// Textes côté Go (menu de l'icône, notifications, erreurs). L'interface a son propre dictionnaire dans ui.html.
+// Strings shown by the Go side (tray menu, notifications, errors). The UI has its own in ui.html.
 
 import (
 	"fmt"
 	"sync/atomic"
 )
 
-var curLang atomic.Value // "fr" ou "en"
+var curLang atomic.Value // "fr" or "en"
 
 func setLang(l string) {
 	if l != "en" {
@@ -79,7 +79,7 @@ func tr(key string, a ...any) string {
 	return s
 }
 
-// tErr : erreur dont le message suit la langue choisie au moment où il est affiché.
+// tErr is an error whose message is translated when displayed.
 type tErr string
 
 func (e tErr) Error() string { return tr(string(e)) }
